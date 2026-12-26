@@ -1,4 +1,4 @@
-// Realistic physical-modeling Web Audio bowling alley sound engine for RUNAWAY BOWL
+// Real studio-recorded bowling alley sound engine (MP3 samples + subtle procedural UI fallback)
 (function (root, factory) {
   const exported = factory();
   if (typeof module !== "undefined" && module.exports) {
@@ -6,17 +6,25 @@
   }
   root.SoundEngine = exported;
 })(typeof globalThis !== "undefined" ? globalThis : window, function () {
+  const SAMPLE_URLS = {
+    ballDrop: "assets/sounds/ball_drop.mp3",
+    ballRoll: "assets/sounds/ball_roll.mp3",
+    pinStrike: "assets/sounds/pin_strike.mp3",
+    pinHit: "assets/sounds/pin_hit.mp3",
+    pinBounce1: "assets/sounds/pin_bounce1.mp3",
+    pinBounce2: "assets/sounds/pin_bounce2.mp3",
+  };
+
   class SoundEngine {
     constructor(initialEnabled = true) {
       this.ctx = null;
       this.enabled = Boolean(initialEnabled);
-      this.rollNodes = null;
-      this.whiteNoiseBuffer = null;
-      this.woodRollBuffer = null;
-      this.reverbNode = null;
       this.masterGain = null;
-      this.dryGain = null;
-      this.wetGain = null;
+      this.buffers = new Map();
+      this.loadingSamples = false;
+      this.rollNodes = null;
+      this.lastStrikeTime = 0;
+      this.lastHitTime = 0;
       this.lastBounceTime = 0;
     }
 
@@ -26,48 +34,43 @@
         if (!AudioCtx) return;
         this.ctx = new AudioCtx();
 
-        // Master bus + limiter-style compressor so impacts hit with full punch without harsh clipping
         const compressor = this.ctx.createDynamicsCompressor();
-        compressor.threshold.value = -6;
-        compressor.knee.value = 10;
-        compressor.ratio.value = 6;
-        compressor.attack.value = 0.0015;
-        compressor.release.value = 0.12;
+        compressor.threshold.value = -8;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.002;
+        compressor.release.value = 0.14;
 
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = 1.0;
 
-        this.dryGain = this.ctx.createGain();
-        this.dryGain.gain.value = 0.96;
-
-        this.wetGain = this.ctx.createGain();
-        this.wetGain.gain.value = 0.44;
-
-        // Soft-clipping punch shaper (gentle warmth, never harsh metallic buzz)
-        this.impactShaper = this.ctx.createWaveShaper();
-        this.impactShaper.curve = this._createSoftClipCurve(1.65);
-        this.impactShaper.oversample = "2x";
-
-        this.impactGain = this.ctx.createGain();
-        this.impactGain.gain.value = 1.18;
-
-        this.reverbNode = this.ctx.createConvolver();
-        this.reverbNode.buffer = this._createAlleyImpulse(1.05);
-
-        this.dryGain.connect(compressor);
-        this.impactShaper.connect(this.impactGain);
-        this.impactGain.connect(compressor);
-        this.reverbNode.connect(this.wetGain);
-        this.wetGain.connect(compressor);
         compressor.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
+        this.outputBus = compressor;
 
-        this.whiteNoiseBuffer = this._createWhiteNoiseBuffer(2.0);
-        this.woodRollBuffer = this._createWoodRollBuffer(3.0);
+        this._preloadSamples();
       }
       if (this.ctx && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
+    }
+
+    _preloadSamples() {
+      if (this.loadingSamples || !this.ctx || typeof fetch === "undefined") return;
+      this.loadingSamples = true;
+
+      Object.entries(SAMPLE_URLS).forEach(([key, url]) => {
+        fetch(url)
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.arrayBuffer();
+          })
+          .then((arr) => this.ctx.decodeAudioData(arr))
+          .then((buf) => {
+            this.buffers.set(key, buf);
+          })
+          .catch(() => {});
+      });
     }
 
     setEnabled(enabled) {
@@ -88,103 +91,34 @@
       return !!this.ctx;
     }
 
-    // Route a sound node to dry + optional alley hall reverb
-    _route(node, reverbSend = 0.35, useImpactBus = false) {
-      node.connect(useImpactBus && this.impactShaper ? this.impactShaper : this.dryGain);
-      if (reverbSend > 0 && this.reverbNode) {
-        const send = this.ctx.createGain();
-        send.gain.value = reverbSend;
-        node.connect(send);
-        send.connect(this.reverbNode);
-      }
+    _route(node) {
+      node.connect(this.outputBus || this.ctx.destination);
     }
 
-    _createSoftClipCurve(drive = 2.5) {
-      const samples = 1024;
-      const curve = new Float32Array(samples);
-      for (let i = 0; i < samples; i++) {
-        const x = (i * 2) / samples - 1;
-        curve[i] = Math.tanh(x * drive) / Math.tanh(drive);
+    _playSample(key, volume = 1.0, playbackRate = 1.0, fallbackUrl = null) {
+      if (!this._ready()) return false;
+      const buf = this.buffers.get(key);
+      if (buf) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = playbackRate;
+        const gain = this.ctx.createGain();
+        gain.gain.value = volume;
+        src.connect(gain);
+        this._route(gain);
+        src.start();
+        return true;
       }
-      return curve;
-    }
-
-    _createWhiteNoiseBuffer(durationSec) {
-      const rate = this.ctx.sampleRate;
-      const length = Math.floor(rate * durationSec);
-      const buffer = this.ctx.createBuffer(1, length, rate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i++) {
-        data[i] = Math.random() * 2 - 1;
+      if (fallbackUrl && typeof Audio !== "undefined") {
+        try {
+          const el = new Audio(fallbackUrl);
+          el.volume = Math.min(1, volume);
+          el.playbackRate = playbackRate;
+          el.play().catch(() => {});
+          return true;
+        } catch (_) {}
       }
-      return buffer;
-    }
-
-    // Warm pink/brown-weighted noise with subtle wood-plank grain micro-texture for authentic ball rolling
-    _createWoodRollBuffer(durationSec) {
-      const rate = this.ctx.sampleRate;
-      const length = Math.floor(rate * durationSec);
-      const buffer = this.ctx.createBuffer(2, length, rate);
-
-      for (let ch = 0; ch < 2; ch++) {
-        const data = buffer.getChannelData(ch);
-        let b0 = 0;
-        let b1 = 0;
-        let b2 = 0;
-        let brown = 0;
-        for (let i = 0; i < length; i++) {
-          const white = Math.random() * 2 - 1;
-          b0 = 0.997 * b0 + white * 0.029;
-          b1 = 0.985 * b1 + white * 0.032;
-          b2 = 0.95 * b2 + white * 0.048;
-          const pink = b0 + b1 + b2 + white * 0.025;
-          brown = (brown + 0.045 * white) / 1.045;
-          // Blend warm deep rumble + mid wood grain texture
-          data[i] = Math.max(-1, Math.min(1, brown * 1.45 + pink * 0.65));
-        }
-        // Seamless loop crossfade over last 40ms
-        const fadeSamples = Math.min(Math.floor(rate * 0.04), Math.floor(length / 4));
-        for (let i = 0; i < fadeSamples; i++) {
-          const t = i / fadeSamples;
-          data[length - fadeSamples + i] = data[length - fadeSamples + i] * (1 - t) + data[i] * t;
-        }
-      }
-      return buffer;
-    }
-
-    // Synthesize stereo bowling-alley acoustic impulse response (maple deck + high ceiling hall)
-    _createAlleyImpulse(durationSec) {
-      const rate = this.ctx.sampleRate;
-      const length = Math.floor(rate * durationSec);
-      const impulse = this.ctx.createBuffer(2, length, rate);
-
-      // Early reflection tap times (seconds) typical of a bowling alley lane hall
-      const earlyTaps = [
-        { t: 0.014, g: 0.42 },
-        { t: 0.029, g: 0.31 },
-        { t: 0.047, g: 0.24 },
-        { t: 0.071, g: 0.17 },
-      ];
-
-      for (let ch = 0; ch < 2; ch++) {
-        const data = impulse.getChannelData(ch);
-        let lp = 0;
-        for (let i = 0; i < length; i++) {
-          const sec = i / rate;
-          const env = Math.pow(1 - i / length, 2.8) * Math.exp(-sec * 3.4);
-          const n = Math.random() * 2 - 1;
-          // Low-pass the late tail slightly for natural acoustic absorption
-          lp = lp * 0.62 + n * 0.38;
-          data[i] = lp * env * 0.45;
-        }
-        earlyTaps.forEach((tap, idx) => {
-          const offset = Math.floor((tap.t + (ch === 1 ? 0.003 * (idx + 1) : 0)) * rate);
-          if (offset < length) {
-            data[offset] += tap.g * (idx % 2 === 0 ? 1 : -0.85);
-          }
-        });
-      }
-      return impulse;
+      return false;
     }
 
     playUiClick() {
@@ -192,15 +126,15 @@
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(760, now + 0.055);
-      gain.gain.setValueAtTime(0.075, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(540, now);
+      osc.frequency.exponentialRampToValueAtTime(720, now + 0.045);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
       osc.connect(gain);
-      this._route(gain, 0.08);
+      this._route(gain);
       osc.start(now);
-      osc.stop(now + 0.07);
+      osc.stop(now + 0.06);
     }
 
     playCountdownBeep(isGo = false) {
@@ -208,18 +142,18 @@
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = isGo ? "triangle" : "sine";
+      osc.type = "sine";
       const freq = isGo ? 880 : 440;
       osc.frequency.setValueAtTime(freq, now);
       if (isGo) {
-        osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.12);
+        osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.12);
       }
-      gain.gain.setValueAtTime(isGo ? 0.15 : 0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.28 : 0.14));
+      gain.gain.setValueAtTime(isGo ? 0.12 : 0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + (isGo ? 0.24 : 0.12));
       osc.connect(gain);
-      this._route(gain, 0.25);
+      this._route(gain);
       osc.start(now);
-      osc.stop(now + (isGo ? 0.3 : 0.15));
+      osc.stop(now + (isGo ? 0.26 : 0.13));
     }
 
     playChargeTick(ratio) {
@@ -228,279 +162,130 @@
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(260 + ratio * 420, now);
-      gain.gain.setValueAtTime(0.032, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.frequency.setValueAtTime(280 + ratio * 380, now);
+      gain.gain.setValueAtTime(0.028, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
       osc.connect(gain);
-      this._route(gain, 0.05);
+      this._route(gain);
       osc.start(now);
-      osc.stop(now + 0.05);
+      osc.stop(now + 0.045);
     }
 
-    // Authentic heavy bowling ball landing thud onto hollow maple lane planks
+    // Real recorded 15lb bowling ball drop onto wooden alley lane
     playThrow(power) {
       if (!this._ready()) return;
-      const now = this.ctx.currentTime;
-      const strength = 0.7 + power * 0.45;
-
-      // 1. Sub-bass hollow lane floor thump (58Hz -> 38Hz)
-      const subOsc = this.ctx.createOscillator();
-      const subGain = this.ctx.createGain();
-      subOsc.type = "sine";
-      subOsc.frequency.setValueAtTime(92 + power * 24, now);
-      subOsc.frequency.exponentialRampToValueAtTime(40, now + 0.16);
-      subGain.gain.setValueAtTime(0.38 * strength, now);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-      subOsc.connect(subGain);
-      this._route(subGain, 0.45);
-      subOsc.start(now);
-      subOsc.stop(now + 0.24);
-
-      // 2. Maple plank hollow slap resonance (~175Hz)
-      const deckOsc = this.ctx.createOscillator();
-      const deckGain = this.ctx.createGain();
-      deckOsc.type = "triangle";
-      deckOsc.frequency.setValueAtTime(195, now);
-      deckOsc.frequency.exponentialRampToValueAtTime(112, now + 0.085);
-      deckGain.gain.setValueAtTime(0.18 * strength, now);
-      deckGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-      deckOsc.connect(deckGain);
-      this._route(deckGain, 0.35);
-      deckOsc.start(now);
-      deckOsc.stop(now + 0.11);
-
-      // 3. Brief ball-drop surface contact burst
-      if (this.whiteNoiseBuffer) {
-        const src = this.ctx.createBufferSource();
-        src.buffer = this.whiteNoiseBuffer;
-        const bp = this.ctx.createBiquadFilter();
-        bp.type = "bandpass";
-        bp.frequency.setValueAtTime(340, now);
-        bp.Q.value = 1.6;
-        const nGain = this.ctx.createGain();
-        nGain.gain.setValueAtTime(0.22 * strength, now);
-        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-        src.connect(bp);
-        bp.connect(nGain);
-        this._route(nGain, 0.38);
-        src.start(now);
-        src.stop(now + 0.085);
-      }
+      const vol = 0.72 + power * 0.35;
+      const rate = 0.94 + power * 0.12;
+      this._playSample("ballDrop", vol, rate, SAMPLE_URLS.ballDrop);
     }
 
-    // Authentic continuous maple-wood bowling lane rolling sound (multi-band wood floor acoustics)
+    // Real recorded bowling ball rolling smoothly on wooden lane
     startRollLoop() {
       if (!this._ready()) return;
       this.stopRollLoop();
-      if (!this.woodRollBuffer) return;
+
+      const buf = this.buffers.get("ballRoll");
+      if (!buf) {
+        // Retry slightly later if still decoding, or use HTMLAudio loop fallback
+        if (typeof Audio !== "undefined") {
+          try {
+            const el = new Audio(SAMPLE_URLS.ballRoll);
+            el.loop = true;
+            el.volume = 0.45;
+            el.play().catch(() => {});
+            this.rollNodes = { htmlAudio: el };
+          } catch (_) {}
+        }
+        return;
+      }
 
       const src = this.ctx.createBufferSource();
-      src.buffer = this.woodRollBuffer;
+      src.buffer = buf;
       src.loop = true;
 
-      // Band 1: Deep hollow sub-deck rumble (55-110 Hz)
-      const subFilter = this.ctx.createBiquadFilter();
-      subFilter.type = "lowpass";
-      subFilter.frequency.value = 105;
-      subFilter.Q.value = 1.6;
-      const subGain = this.ctx.createGain();
-      subGain.gain.value = 0.001;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 1800;
 
-      // Band 2: Maple board resonance (165-280 Hz)
-      const woodFilter = this.ctx.createBiquadFilter();
-      woodFilter.type = "bandpass";
-      woodFilter.frequency.value = 195;
-      woodFilter.Q.value = 2.1;
-      const woodGain = this.ctx.createGain();
-      woodGain.gain.value = 0.001;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.01;
 
-      // Band 3: Urethane-on-oil / curve friction surface hiss (500-1150 Hz)
-      const surfaceFilter = this.ctx.createBiquadFilter();
-      surfaceFilter.type = "bandpass";
-      surfaceFilter.frequency.value = 680;
-      surfaceFilter.Q.value = 1.8;
-      const surfaceGain = this.ctx.createGain();
-      surfaceGain.gain.value = 0.0005;
-
-      // Subtle board-seam rolling modulation LFO (creates real rolling cadence)
-      const seamLfo = this.ctx.createOscillator();
-      seamLfo.type = "sine";
-      seamLfo.frequency.value = 8.5;
-      const seamDepth = this.ctx.createGain();
-      seamDepth.gain.value = 26;
-      seamLfo.connect(seamDepth);
-      seamDepth.connect(woodFilter.frequency);
-
-      // Sum rolling channels
-      const rollBus = this.ctx.createGain();
-      rollBus.gain.value = 1.0;
-
-      src.connect(subFilter).connect(subGain).connect(rollBus);
-      src.connect(woodFilter).connect(woodGain).connect(rollBus);
-      src.connect(surfaceFilter).connect(surfaceGain).connect(rollBus);
-
-      this._route(rollBus, 0.42);
-
+      src.connect(filter).connect(gain);
+      this._route(gain);
       src.start();
-      seamLfo.start();
 
-      this.rollNodes = {
-        src,
-        seamLfo,
-        subFilter,
-        subGain,
-        woodFilter,
-        woodGain,
-        surfaceFilter,
-        surfaceGain,
-        rollBus,
-      };
+      this.rollNodes = { src, filter, gain };
     }
 
     updateRollLoop(speedNorm, curveNorm, inGutter) {
-      if (!this.rollNodes || !this.ctx || !this.enabled) return;
-      const now = this.ctx.currentTime;
+      if (!this.rollNodes || !this.enabled) return;
       const spd = Math.max(0, Math.min(1.5, speedNorm));
       const curve = Math.min(1, Math.abs(curveNorm));
 
-      if (inGutter) {
-        // Hollow plastic gutter channel sound
-        this.rollNodes.subGain.gain.setTargetAtTime(spd * 0.14, now, 0.04);
-        this.rollNodes.woodFilter.frequency.setTargetAtTime(240 + spd * 60, now, 0.05);
-        this.rollNodes.woodGain.gain.setTargetAtTime(spd * 0.18, now, 0.04);
-        this.rollNodes.surfaceFilter.frequency.setTargetAtTime(520, now, 0.05);
-        this.rollNodes.surfaceGain.gain.setTargetAtTime(spd * 0.08, now, 0.04);
-        this.rollNodes.seamLfo.frequency.setTargetAtTime(5.0 + spd * 4, now, 0.05);
-      } else {
-        // Real maple-lane rolling acoustics: deep rumble + board resonance + hook friction
-        this.rollNodes.subFilter.frequency.setTargetAtTime(88 + spd * 38, now, 0.05);
-        this.rollNodes.subGain.gain.setTargetAtTime(spd * 0.44, now, 0.04);
-
-        this.rollNodes.woodFilter.frequency.setTargetAtTime(165 + spd * 95 + curve * 55, now, 0.05);
-        this.rollNodes.woodGain.gain.setTargetAtTime(spd * (0.28 + curve * 0.12), now, 0.04);
-
-        // Curving increases realistic ball-on-wood friction bite
-        this.rollNodes.surfaceFilter.frequency.setTargetAtTime(580 + spd * 220 + curve * 460, now, 0.04);
-        this.rollNodes.surfaceGain.gain.setTargetAtTime(spd * (0.045 + curve * 0.14), now, 0.04);
-
-        this.rollNodes.seamLfo.frequency.setTargetAtTime(6.5 + spd * 8.5, now, 0.05);
+      if (this.rollNodes.htmlAudio) {
+        this.rollNodes.htmlAudio.volume = Math.min(0.85, spd * (inGutter ? 0.28 : 0.6));
+        return;
       }
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+
+      const targetVol = spd * (inGutter ? 0.35 : 0.78);
+      const targetFreq = inGutter ? 520 : 1200 + spd * 900 + curve * 850;
+      const targetRate = inGutter ? 0.85 : 0.88 + spd * 0.22 + curve * 0.08;
+
+      this.rollNodes.gain.gain.setTargetAtTime(targetVol, now, 0.04);
+      this.rollNodes.filter.frequency.setTargetAtTime(targetFreq, now, 0.05);
+      this.rollNodes.src.playbackRate.setTargetAtTime(targetRate, now, 0.06);
     }
 
     stopRollLoop() {
       if (!this.rollNodes) return;
-      try {
-        this.rollNodes.src.stop();
-        this.rollNodes.seamLfo.stop();
-        this.rollNodes.rollBus.disconnect();
-      } catch (_) {}
+      if (this.rollNodes.htmlAudio) {
+        try {
+          this.rollNodes.htmlAudio.pause();
+          this.rollNodes.htmlAudio.currentTime = 0;
+        } catch (_) {}
+      } else {
+        try {
+          this.rollNodes.src.stop();
+        } catch (_) {}
+      }
       this.rollNodes = null;
     }
 
-    // Internal helper: synthesize one organic, non-robotic hard-rock maple pin wooden impact at time `t`
-    // Uses impulse-excited acoustic wood bandpass resonators (zero sustained electronic oscillator beeps!)
-    _triggerMapleClack(t, volume, pitchJitter = 1.0, isHeavy = false, includeCoreThump = false) {
-      const heavyScale = isHeavy ? 0.78 : 1.0;
-
-      if (this.whiteNoiseBuffer) {
-        // 1. Dry, organic hardwood strike impulse (4-14ms shaped wood click)
-        const crackSrc = this.ctx.createBufferSource();
-        crackSrc.buffer = this.whiteNoiseBuffer;
-        const offset = Math.random() * 1.2;
-
-        // Sharp Surlyn-coated maple surface snap (2.2-3.8 kHz)
-        const snapBp = this.ctx.createBiquadFilter();
-        snapBp.type = "bandpass";
-        snapBp.frequency.setValueAtTime((isHeavy ? 1750 : 2750) * pitchJitter, t);
-        snapBp.Q.value = 1.1;
-
-        const snapGain = this.ctx.createGain();
-        snapGain.gain.setValueAtTime(0.0001, t);
-        snapGain.gain.linearRampToValueAtTime(volume * 1.05, t + 0.0012);
-        snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
-
-        crackSrc.connect(snapBp).connect(snapGain);
-        this._route(snapGain, 0.62, true);
-        crackSrc.start(t, offset, 0.04);
-
-        // 2. Three parallel acoustic maple-body resonant wood cavities driven ONLY by short noise impulse
-        // (physically rings like real struck hardwood, NEVER like a synthetic robot tone!)
-        const woodBands = [
-          { f: 680, q: 4.8, amp: 1.05, dur: 0.036 },
-          { f: 1240, q: 5.5, amp: 0.95, dur: 0.028 },
-          { f: 2150, q: 4.2, amp: 0.75, dur: 0.022 },
-        ];
-
-        woodBands.forEach((b) => {
-          const wSrc = this.ctx.createBufferSource();
-          wSrc.buffer = this.whiteNoiseBuffer;
-          const wOffset = Math.random() * 1.4;
-
-          const bp = this.ctx.createBiquadFilter();
-          bp.type = "bandpass";
-          bp.frequency.setValueAtTime(b.f * heavyScale * pitchJitter * (0.94 + Math.random() * 0.12), t);
-          bp.Q.value = b.q;
-
-          const wGain = this.ctx.createGain();
-          wGain.gain.setValueAtTime(0.0001, t);
-          wGain.gain.linearRampToValueAtTime(volume * b.amp, t + 0.0015);
-          wGain.gain.exponentialRampToValueAtTime(0.001, t + b.dur);
-
-          wSrc.connect(bp).connect(wGain);
-          this._route(wGain, 0.65, true);
-          wSrc.start(t, wOffset, b.dur + 0.015);
-        });
-      }
-
-      // 3. Heavy 15lb bowling ball chest-slam impact (clean damped low-mid thud, zero buzz)
-      if (includeCoreThump) {
-        const punch = this.ctx.createOscillator();
-        const punchGain = this.ctx.createGain();
-        punch.type = "sine";
-        punch.frequency.setValueAtTime(isHeavy ? 155 : 205, t);
-        punch.frequency.exponentialRampToValueAtTime(64, t + 0.062);
-        punchGain.gain.setValueAtTime(volume * 0.72, t);
-        punchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
-        punch.connect(punchGain);
-        this._route(punchGain, 0.48, false);
-        punch.start(t);
-        punch.stop(t + 0.085);
-      }
-    }
-
-    // Explosive, organic bowling pin strike/crash sound with realistic wooden scatter clatter
+    // Real recorded studio bowling strike & single-pin hit sounds (throttled cleanly so they never turn muddy)
     playPinHit(intensity = 1, combo = 1, isHeavy = false, isChain = false) {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
-      const comboBoost = Math.min(1.28, 1 + (combo - 1) * 0.05);
-      const vol = Math.min(1.45, Math.max(0.75, intensity * 1.12)) * comboBoost;
-      const baseJitter = 0.9 + Math.random() * 0.2;
 
-      // Primary explosive maple impact crash + ball slam
-      this._triggerMapleClack(now, vol, baseJitter, isHeavy, !isChain || combo <= 2);
+      // Primary ball-to-pin explosive real bowling strike crash (at most once per 260ms burst)
+      if (!isChain && now - this.lastStrikeTime > 0.26) {
+        this.lastStrikeTime = now;
+        const vol = Math.min(1.3, 0.92 + intensity * 0.25);
+        const rate = isHeavy ? 0.9 : 0.96 + Math.random() * 0.08;
+        this._playSample("pinStrike", vol, rate, SAMPLE_URLS.pinStrike);
+        return;
+      }
 
-      // Organic bowling-pin wood scatter clatter (irregular natural timings like real falling pins)
-      const scatterCount = isChain ? 1 : Math.min(4, 2 + Math.floor(intensity * 1.8));
-      let accDelay = 0;
-      for (let i = 0; i < scatterCount; i++) {
-        accDelay += 0.018 + Math.random() * 0.032;
-        const subVol = vol * (0.64 - i * 0.12);
-        const jitter = 0.82 + Math.random() * 0.36;
-        if (subVol > 0.12) {
-          this._triggerMapleClack(now + accDelay, subVol, jitter, isHeavy && i === 0, false);
-        }
+      // Secondary domino chain pin hit (cleanly staggered, never stacked chaotically)
+      if (now - this.lastHitTime > 0.11) {
+        this.lastHitTime = now;
+        const vol = Math.min(0.95, 0.55 + intensity * 0.25);
+        const rate = (isHeavy ? 0.88 : 0.96) + Math.random() * 0.12;
+        this._playSample("pinHit", vol, rate, SAMPLE_URLS.pinHit);
       }
     }
 
-    // Crisp organic wooden deck bounce clack when a knocked pin slaps the maple lane floor
+    // Real recorded wooden maple pin floor bounce clack
     playPinBounce(intensity = 0.5, isHeavy = false) {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
-      if (now - this.lastBounceTime < 0.028) return;
+      if (now - this.lastBounceTime < 0.14) return;
       this.lastBounceTime = now;
-      const vol = Math.min(0.68, Math.max(0.2, intensity * 0.58));
-      const jitter = 0.84 + Math.random() * 0.32;
-      this._triggerMapleClack(now, vol, jitter, isHeavy, false);
+      const key = Math.random() < 0.5 ? "pinBounce1" : "pinBounce2";
+      const vol = Math.min(0.55, Math.max(0.18, intensity * 0.45));
+      const rate = (isHeavy ? 0.86 : 0.95) + Math.random() * 0.14;
+      this._playSample(key, vol, rate, SAMPLE_URLS[key]);
     }
 
     playPinPanic(type) {
@@ -508,72 +293,31 @@
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-
-      if (type === "coward") {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(1120, now + 0.085);
-        osc.frequency.exponentialRampToValueAtTime(760, now + 0.13);
-        gain.gain.setValueAtTime(0.065, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        osc.connect(gain);
-        this._route(gain, 0.2);
-        osc.start(now);
-        osc.stop(now + 0.15);
-      } else if (type === "cluster") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(640, now);
-        osc.frequency.setValueAtTime(860, now + 0.04);
-        osc.frequency.setValueAtTime(1040, now + 0.08);
-        gain.gain.setValueAtTime(0.06, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-        osc.connect(gain);
-        this._route(gain, 0.2);
-        osc.start(now);
-        osc.stop(now + 0.14);
-      } else if (type === "heavy") {
-        osc.type = "triangle";
-        osc.frequency.setValueAtTime(125, now);
-        osc.frequency.exponentialRampToValueAtTime(72, now + 0.12);
-        gain.gain.setValueAtTime(0.09, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-        osc.connect(gain);
-        this._route(gain, 0.22);
-        osc.start(now);
-        osc.stop(now + 0.14);
+      osc.type = "sine";
+      if (type === "heavy") {
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(88, now + 0.09);
+        gain.gain.setValueAtTime(0.055, now);
       } else {
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.exponentialRampToValueAtTime(600, now + 0.07);
-        gain.gain.setValueAtTime(0.045, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-        osc.connect(gain);
-        this._route(gain, 0.15);
-        osc.start(now);
-        osc.stop(now + 0.09);
+        osc.frequency.setValueAtTime(460, now);
+        osc.frequency.exponentialRampToValueAtTime(680, now + 0.07);
+        gain.gain.setValueAtTime(0.038, now);
       }
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.connect(gain);
+      this._route(gain);
+      osc.start(now);
+      osc.stop(now + 0.1);
     }
 
     playHeavyBump() {
       if (!this._ready()) return;
-      const now = this.ctx.currentTime;
-      this._triggerMapleClack(now, 0.65, 0.72, true, true);
+      this._playSample("pinBounce1", 0.72, 0.82, SAMPLE_URLS.pinBounce1);
     }
 
     playGutter() {
       if (!this._ready()) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(195, now);
-      osc.frequency.exponentialRampToValueAtTime(74, now + 0.2);
-      gain.gain.setValueAtTime(0.24, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
-      osc.connect(gain);
-      this._route(gain, 0.45);
-      osc.start(now);
-      osc.stop(now + 0.25);
+      this._playSample("ballDrop", 0.55, 0.78, SAMPLE_URLS.ballDrop);
     }
 
     playNearMiss() {
@@ -582,31 +326,31 @@
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(660, now);
-      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.09);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(980, now + 0.08);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       osc.connect(gain);
-      this._route(gain, 0.25);
+      this._route(gain);
       osc.start(now);
-      osc.stop(now + 0.15);
+      osc.stop(now + 0.13);
     }
 
     playShieldPickup() {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
-      [523.25, 659.25, 987.77].forEach((freq, i) => {
+      [523.25, 659.25, 783.99].forEach((freq, i) => {
         const t = now + i * 0.05;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = "triangle";
+        osc.type = "sine";
         osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.1, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+        gain.gain.setValueAtTime(0.08, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
         osc.connect(gain);
-        this._route(gain, 0.28);
+        this._route(gain);
         osc.start(t);
-        osc.stop(t + 0.2);
+        osc.stop(t + 0.18);
       });
     }
 
@@ -616,30 +360,30 @@
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(240, now);
-      osc.frequency.exponentialRampToValueAtTime(680, now + 0.14);
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(580, now + 0.12);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.connect(gain);
-      this._route(gain, 0.35);
+      this._route(gain);
       osc.start(now);
-      osc.stop(now + 0.2);
+      osc.stop(now + 0.18);
     }
 
     playStrike() {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      const notes = [523.25, 659.25, 783.99, 1046.5];
       notes.forEach((freq, i) => {
-        const t = now + i * 0.065;
+        const t = now + i * 0.07;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = "triangle";
+        osc.type = "sine";
         osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.setValueAtTime(0.09, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
         osc.connect(gain);
-        this._route(gain, 0.38);
+        this._route(gain);
         osc.start(t);
         osc.stop(t + 0.36);
       });
@@ -655,10 +399,10 @@
         const gain = this.ctx.createGain();
         osc.type = "sine";
         osc.frequency.setValueAtTime(freq, t);
-        gain.gain.setValueAtTime(0.11, t);
+        gain.gain.setValueAtTime(0.08, t);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
         osc.connect(gain);
-        this._route(gain, 0.32);
+        this._route(gain);
         osc.start(t);
         osc.stop(t + 0.3);
       });
@@ -672,21 +416,18 @@
         const t = now + i * 0.11;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        osc.type = "sawtooth";
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = 880;
+        osc.type = "sine";
         osc.frequency.setValueAtTime(freq, t);
-        osc.frequency.linearRampToValueAtTime(freq * 0.94, t + 0.1);
         gain.gain.setValueAtTime(0.06, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
-        osc.connect(filter).connect(gain);
-        this._route(gain, 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+        osc.connect(gain);
+        this._route(gain);
         osc.start(t);
-        osc.stop(t + 0.15);
+        osc.stop(t + 0.16);
       });
     }
   }
 
+  SoundEngine.SAMPLE_URLS = SAMPLE_URLS;
   return SoundEngine;
 });

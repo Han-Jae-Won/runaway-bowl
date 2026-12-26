@@ -120,13 +120,14 @@
       this.audio = audioEngine || null;
       this.enabled = true;
       this.lastSpokenAt = 0;
-      this.minIntervalMs = 560;
+      this.minIntervalMs = 950;
       this.bag = [];
       this.lastIndex = -1;
       this.bufferCache = new Map();
       this.pendingFetches = new Map();
       this.activeSource = null;
       this.activeHtmlAudio = null;
+      this.pendingTimer = null;
       this._refillBag();
     }
 
@@ -160,6 +161,10 @@
     }
 
     stop() {
+      if (this.pendingTimer) {
+        clearTimeout(this.pendingTimer);
+        this.pendingTimer = null;
+      }
       if (this.activeSource) {
         try {
           this.activeSource.stop();
@@ -234,27 +239,20 @@
       }
     }
 
-    _playDecodedBuffer(buffer, pinType) {
+    _playDecodedBuffer(buffer) {
       if (!this.enabled || !this.audio || !this.audio._ready || !this.audio._ready()) return;
       this.stop();
       const ctx = this.audio.ctx;
       const src = ctx.createBufferSource();
       src.buffer = buffer;
-
-      // Subtle natural pitch/speed character per pin type (keeps human voice 100% natural!)
-      if (pinType === "heavy") {
-        src.playbackRate.value = 0.94;
-      } else if (pinType === "sprinter") {
-        src.playbackRate.value = 1.07;
-      } else {
-        src.playbackRate.value = 1.0 + (Math.random() - 0.5) * 0.05;
-      }
+      // Keep natural 1.0 playback rate so human vocal formants stay 100% natural!
+      src.playbackRate.value = 1.0;
 
       const gain = ctx.createGain();
-      gain.gain.value = 1.05;
+      gain.gain.value = 1.0;
 
       src.connect(gain);
-      this.audio._route(gain, 0.16, false);
+      this.audio._route(gain);
       src.onended = () => {
         if (this.activeSource === src) this.activeSource = null;
       };
@@ -293,39 +291,42 @@
       } catch (_) {}
     }
 
-    speakHit(pinType = "normal") {
+    speakHit() {
       const entry = this.pickRandomEntry();
-      // Preload next few upcoming clips in background so future hits have 0ms delay
       this.preloadUpcoming(3);
 
       if (!this.enabled) return entry.text;
 
+      // Don't interrupt an already-speaking pin mid-word during the same impact burst!
       const nowMs = Date.now();
-      if (nowMs - this.lastSpokenAt < this.minIntervalMs) {
+      if (this.activeSource || this.pendingTimer || nowMs - this.lastSpokenAt < this.minIntervalMs) {
         return entry.text;
       }
       this.lastSpokenAt = nowMs;
 
-      // Fast path: already decoded in Web Audio cache -> instant, zero-latency natural voice!
-      const cached = this.bufferCache.get(entry.index);
-      if (cached) {
-        this._playDecodedBuffer(cached, pinType);
-        return entry.text;
-      }
+      // Brief 110ms beat so the real bowling strike crash hits first, then the cute voice pops clearly on top!
+      const triggerPlay = () => {
+        this.pendingTimer = null;
+        if (!this.enabled) return;
+        const cached = this.bufferCache.get(entry.index);
+        if (cached) {
+          this._playDecodedBuffer(cached);
+          return;
+        }
+        if (this.audio && this.audio.ctx && typeof fetch !== "undefined") {
+          this._loadBuffer(entry.index).then((decoded) => {
+            if (decoded && this.enabled) {
+              this._playDecodedBuffer(decoded);
+            } else if (this.enabled) {
+              this._playHtmlAudioFallback(entry.url, entry.text);
+            }
+          });
+        } else {
+          this._playHtmlAudioFallback(entry.url, entry.text);
+        }
+      };
 
-      // Async decode & play, or HTMLAudio fallback if running via file://
-      if (this.audio && this.audio.ctx && typeof fetch !== "undefined") {
-        this._loadBuffer(entry.index).then((decoded) => {
-          if (decoded && this.enabled) {
-            this._playDecodedBuffer(decoded, pinType);
-          } else if (this.enabled) {
-            this._playHtmlAudioFallback(entry.url, entry.text);
-          }
-        });
-      } else {
-        this._playHtmlAudioFallback(entry.url, entry.text);
-      }
-
+      this.pendingTimer = setTimeout(triggerPlay, 110);
       return entry.text;
     }
   }

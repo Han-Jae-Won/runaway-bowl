@@ -9,6 +9,7 @@ const Rules = require("../src/rules.js");
 const PinAI = require("../src/pinAi.js");
 const Physics = require("../src/physics.js");
 const Voices = require("../src/voices.js");
+const SoundEngine = require("../src/audio.js");
 
 test("mapClientToCanvas accurately handles object-fit: contain pillarbox and letterbox", () => {
   // Wide container (pillarbox): logical 760x820 rendered inside 1200x820 -> renderW=760, offsetX=220
@@ -277,4 +278,13 @@ test("cute pin hit voices contain exactly 100 unique Korean lines and shuffle wi
     assert.ok(fs.statSync(mp3Path).size > 1000, `Voice file too small: ${mp3Path}`);
   }
   assert.equal(seen.size, 100, "Shuffle bag should cover all 100 lines in one cycle");
+});
+
+test("all real bowling alley MP3 samples exist under assets/sounds", () => {
+  const rootDir = path.resolve(__dirname, "..");
+  Object.values(SoundEngine.SAMPLE_URLS).forEach((relPath) => {
+    const full = path.join(rootDir, relPath);
+    assert.ok(fs.existsSync(full), `Missing bowling sample: ${relPath}`);
+    assert.ok(fs.statSync(full).size > 4000, `Bowling sample too small: ${relPath}`);
+  });
 });
