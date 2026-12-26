@@ -947,32 +947,108 @@ kbd {
   }
   .app-shell {
     height: auto;
-    padding: 8px 10px;
+    padding: 6px 6px 14px;
+    gap: 6px;
   }
   .top-bar {
-    flex-wrap: wrap;
-    padding: 8px 10px;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 12px;
+  }
+  .brand {
+    grid-column: 1;
+    grid-row: 1;
+    gap: 6px;
+  }
+  .brand-badge {
+    display: none;
   }
   .brand h1 {
-    font-size: 16px;
+    font-size: 15px;
+  }
+  .mode-badge {
+    font-size: 10px;
+    padding: 2px 7px;
+  }
+  .top-actions {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 4px;
+  }
+  .icon-btn {
+    width: 31px;
+    height: 31px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+  .scoreboard {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .throws-track {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
   }
   .throw-slot {
-    width: 44px;
+    width: auto;
+    padding: 2px 1px;
+    border-radius: 7px;
+  }
+  .throw-slot .slot-num {
+    font-size: 9px;
+  }
+  .throw-slot .slot-res {
+    font-size: 12.5px;
   }
   .stat-pill {
-    min-width: 60px;
-    padding: 3px 7px;
+    min-width: 48px;
+    padding: 2px 5px;
+    border-radius: 7px;
+  }
+  .stat-pill.accent {
+    min-width: 36px;
+  }
+  .stat-label {
+    font-size: 8.5px;
+  }
+  .stat-value {
+    font-size: 13px;
   }
   .main-stage {
     grid-template-columns: 1fr;
+    gap: 8px;
   }
   .lane-wrapper {
-    height: 76vh;
-    min-height: 500px;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 680 / 880;
+    max-height: calc(100dvh - 100px);
+    border-radius: 12px;
+  }
+  .hud-bottom {
+    bottom: 6px;
+    width: calc(100% - 12px);
+  }
+  .hud-chip {
+    font-size: 11px;
+    padding: 5px 10px;
   }
   .modal-card {
-    padding: 16px 14px;
+    padding: 15px 13px;
+  }
+  .overlay {
+    position: fixed;
+    z-index: 50;
   }
   .skin-group {
     grid-template-columns: repeat(2, 1fr);

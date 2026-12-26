@@ -646,7 +646,7 @@
       const s = pos.scale;
 
       const h = meta.heightPx * s;
-      const w = 22 * s * meta.widthScale;
+      const w = 25 * s * meta.widthScale;
 
       // Dodge direction telegraph indicator (LoL warning arrow right before coward/sprinter jumps!)
       if (pin.state !== "knocked" && pin.telegraphTimer > 0 && pin.telegraphDir !== 0) {
@@ -1017,7 +1017,7 @@
       ctx.fillStyle = state.newBestAchieved ? "#ffd23f" : "#ffffff";
       ctx.fillRect(bestX - 1, barY - 3, 2, barH + 6);
 
-      ctx.font = "800 10.5px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.font = "800 12px Pretendard, 'Malgun Gothic', sans-serif";
       ctx.textBaseline = "top";
       ctx.textAlign = "left";
       ctx.fillStyle = "#dbe4ff";
