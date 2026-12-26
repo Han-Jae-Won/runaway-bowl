@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>도망가는 볼링핀 | RUNAWAY BOWL</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 상단 스코어보드 헤더 -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-badge">🎳 RUNAWAY BOWL</span>
+        <h1>도망가는 볼링핀</h1>
+      </div>
+
+      <div class="scoreboard" aria-label="5투구 스코어보드">
+        <div class="throws-track" id="throwsTrack">
+          <!-- JS에서 5개 투구 슬롯 렌더링 -->
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="scoreValue">0</span>
+        </div>
+        <div class="stat-pill accent">
+          <span class="stat-label">RACK</span>
+          <span class="stat-value" id="rackValue">1</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="soundBtn" class="icon-btn" title="사운드 켜기/끄기" aria-label="사운드 토글">🔊</button>
+        <button id="restartBtn" class="icon-btn" title="다시 시작 (R)" aria-label="다시 시작">↻</button>
+      </div>
+    </header>
+
+    <!-- 메인 플레이 영역 -->
+    <main class="main-stage">
+      <!-- 캔버스 레인 영역 -->
+      <section class="lane-wrapper">
+        <canvas id="gameCanvas" width="760" height="820"></canvas>
+
+        <!-- 굴리는 중 커브 게이지 / 상태 HUD (캔버스 위 하단) -->
+        <div class="hud-bottom" id="hudBottom">
+          <div class="hud-chip" id="phaseHint">마우스 또는 ← → 로 조준 후, 클릭 / Space 홀드로 투구!</div>
+        </div>
+
+        <!-- 시작 화면 오버레이 -->
+        <div class="overlay active" id="startOverlay">
+          <div class="modal-card start-card">
+            <div class="neon-tag">5투구 아케이드 볼링 쇼다운</div>
+            <h2>도망가는 볼링핀</h2>
+            <p class="subtitle">공을 굴리면 핀들이 가만히 있지 않습니다!<br/>굴러가는 중에 공을 좌우로 밀어 도망치는 핀들을 잡으세요.</p>
+
+            <div class="mini-features">
+              <div class="mini-feat">
+                <span class="feat-icon">🎯</span>
+                <div>
+                  <strong>1. 조준 &amp; 파워 투구</strong>
+                  <p>핀들이 미리 떨며 눈치를 봅니다</p>
+                </div>
+              </div>
+              <div class="mini-feat">
+                <span class="feat-icon">🌀</span>
+                <div>
+                  <strong>2. 굴러가는 중 좌우 커브!</strong>
+                  <p>방향을 틀어 도망가는 핀을 낚아채세요</p>
+                </div>
+              </div>
+              <div class="mini-feat">
+                <span class="feat-icon">🎭</span>
+                <div>
+                  <strong>3. 핀마다 다른 도망 패턴</strong>
+                  <p>개성을 읽고 연쇄 충돌을 노리세요</p>
+                </div>
+              </div>
+            </div>
+
+            <button id="startBtn" class="primary-btn">🎳 게임 시작하기</button>
+            <p class="key-note">Space 또는 Enter 키로도 바로 시작할 수 있어요</p>
+          </div>
+        </div>
+
+        <!-- 게임 종료 결과 오버레이 -->
+        <div class="overlay" id="resultOverlay">
+          <div class="modal-card result-card">
+            <div class="rank-badge" id="resultRank">S</div>
+            <h2 id="resultTitle">전설의 핀 사냥꾼!</h2>
+            <p class="subtitle" id="resultComment">도망쳐도 소용없다는 걸 완벽히 증명했습니다.</p>
+
+            <div class="result-grid">
+              <div class="result-item">
+                <span>최종 점수</span>
+                <strong id="finalScore">0</strong>
+              </div>
+              <div class="result-item">
+                <span>쓰러뜨린 핀</span>
+                <strong id="finalPins">0개</strong>
+              </div>
+              <div class="result-item">
+                <span>스트라이크 / 올클리어</span>
+                <strong id="finalClears">0 / 0</strong>
+              </div>
+              <div class="result-item">
+                <span>최고 연쇄 콤보</span>
+                <strong id="finalMaxCombo">0연쇄</strong>
+              </div>
+            </div>
+
+            <div class="result-actions">
+              <button id="playAgainBtn" class="primary-btn">↻ 다시 도전하기 (R)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 우측 정보 사이드바 -->
+      <aside class="side-panel">
+        <!-- 중계 멘트 박스 -->
+        <div class="panel-card commentary-card">
+          <div class="card-header">
+            <span>🎙️ 볼링장 중계</span>
+            <span class="live-dot">LIVE</span>
+          </div>
+          <p id="commentaryText">핀들이 레인 끝에서 잔뜩 긴장한 채 공을 노려보고 있습니다!</p>
+        </div>
+
+        <!-- 핀 도감 (개성 안내) -->
+        <div class="panel-card guide-card">
+          <div class="card-header">
+            <span>🎭 핀 개성 도감</span>
+            <span class="pin-counter" id="remainingPinsText">남은 핀 10 / 10</span>
+          </div>
+          <ul class="pin-list">
+            <li class="pin-item" data-type="coward">
+              <span class="pin-swatch swatch-coward">⚡</span>
+              <div class="pin-info">
+                <div class="pin-name-row">
+                  <strong>겁쟁이 핀</strong>
+                  <span class="pin-tag tag-yellow">노란 머리띠</span>
+                </div>
+                <p>공이 다가오면 옆으로 확 점프! 페이크 조준 후 반대쪽으로 커브하세요.</p>
+              </div>
+            </li>
+            <li class="pin-item" data-type="cluster">
+              <span class="pin-swatch swatch-cluster">💠</span>
+              <div class="pin-info">
+                <div class="pin-name-row">
+                  <strong>뭉치기 핀</strong>
+                  <span class="pin-tag tag-blue">파란 밴드</span>
+                </div>
+                <p>서로 뭉쳐 다니다 막판에 사방으로 산개! 흩어지기 전에 강속구로 타격!</p>
+              </div>
+            </li>
+            <li class="pin-item" data-type="heavy">
+              <span class="pin-swatch swatch-heavy">🛡️</span>
+              <div class="pin-info">
+                <div class="pin-name-row">
+                  <strong>묵직한 핀</strong>
+                  <span class="pin-tag tag-red">빨간 벨트</span>
+                </div>
+                <p>느릿느릿 뒷걸음질! 무겁지만 정면 강타하면 거대한 당구공처럼 휩씁니다.</p>
+              </div>
+            </li>
+            <li class="pin-item" data-type="normal">
+              <span class="pin-swatch swatch-normal">🎳</span>
+              <div class="pin-info">
+                <div class="pin-name-row">
+                  <strong>일반 핀</strong>
+                  <span class="pin-tag tag-white">클래식 줄무늬</span>
+                </div>
+                <p>겁먹고 떨다가 뒤늦게 허둥지둥 회피. 연쇄 충돌의 좋은 시작점!</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- 조작법 카드 -->
+        <div class="panel-card controls-card">
+          <div class="card-header">
+            <span>🎮 조작법</span>
+          </div>
+          <div class="control-rows">
+            <div class="control-row">
+              <span class="kbd-group"><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> / 마우스</span>
+              <span>위치 조준</span>
+            </div>
+            <div class="control-row">
+              <span class="kbd-group"><kbd>Space</kbd> / 클릭 홀드</span>
+              <span>파워 충전 &amp; 투구</span>
+            </div>
+            <div class="control-row highlight-row">
+              <span class="kbd-group"><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> / 마우스</span>
+              <span><strong>굴러가는 중 커브!</strong></span>
+            </div>
+            <div class="control-row">
+              <span class="kbd-group"><kbd>R</kbd></span>
+              <span>빠른 재시작</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
