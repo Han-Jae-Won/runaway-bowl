@@ -1,0 +1,257 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+
+const Config = require("../src/config.js");
+const Storage = require("../src/storage.js");
+const Rules = require("../src/rules.js");
+const PinAI = require("../src/pinAi.js");
+const Physics = require("../src/physics.js");
+
+test("mapClientToCanvas accurately handles object-fit: contain pillarbox and letterbox", () => {
+  // Wide container (pillarbox): logical 760x820 rendered inside 1200x820 -> renderW=760, offsetX=220
+  const pillarRect = { left: 100, top: 20, width: 1200, height: 820 };
+  const center = Rules.mapClientToCanvas(100 + 600, 20 + 410, pillarRect, 760, 820);
+  assert.ok(Math.abs(center.x - 380) < 0.001);
+  assert.ok(Math.abs(center.y - 410) < 0.001);
+  assert.equal(center.inBounds, true);
+
+  // Left edge of rendered canvas inside pillarbox
+  const leftEdge = Rules.mapClientToCanvas(100 + 220, 20, pillarRect, 760, 820);
+  assert.ok(Math.abs(leftEdge.x - 0) < 0.001);
+  assert.ok(Math.abs(leftEdge.y - 0) < 0.001);
+
+  // Tall container (letterbox): logical 760x820 rendered inside 760x1020 -> renderH=820, offsetY=100
+  const letterRect = { left: 0, top: 0, width: 760, height: 1020 };
+  const topEdge = Rules.mapClientToCanvas(380, 100, letterRect, 760, 820);
+  assert.ok(Math.abs(topEdge.x - 380) < 0.001);
+  assert.ok(Math.abs(topEdge.y - 0) < 0.001);
+});
+
+test("dt-based damping matches identically between 60Hz and 120Hz", () => {
+  let v60 = 1.0;
+  let v120 = 1.0;
+  const totalFrames60 = 30; // 0.5 seconds
+
+  for (let i = 0; i < totalFrames60; i++) {
+    v60 *= Rules.damp(0.88, 1 / 60);
+  }
+  for (let i = 0; i < totalFrames60 * 2; i++) {
+    v120 *= Rules.damp(0.88, 1 / 120);
+  }
+  assert.ok(Math.abs(v60 - v120) < 1e-9, `Expected ${v60} === ${v120}`);
+});
+
+test("scoring calculates base, combo, curve, heavy, and sprinter bonuses correctly", () => {
+  const normalSingle = Rules.calculatePinKnockPoints("normal", 1, 0);
+  assert.equal(normalSingle.total, 100);
+
+  const curveSprinterCombo = Rules.calculatePinKnockPoints("sprinter", 3, 0.3);
+  // 100 base + 60 combo (2*30) + 35 curve + 80 sprinter = 275
+  assert.equal(curveSprinterCombo.total, 275);
+
+  const heavyPin = Rules.calculatePinKnockPoints("heavy", 1, 0);
+  assert.equal(heavyPin.total, 160);
+});
+
+test("throw resolution detects strike, all-clear, rack advancement, and 5-throw gameover", () => {
+  const state = Rules.createInitialState({ bestScore: 500 });
+  state.rackThrows = 1;
+  state.throwKnocked = 10;
+  state.pins.forEach((p) => {
+    p.state = "knocked";
+  });
+
+  const strikeRes = Rules.resolveThrowOutcome(state);
+  assert.equal(strikeRes.isStrike, true);
+  assert.equal(strikeRes.label, "X");
+  assert.equal(state.strikes, 1);
+  assert.equal(state.score, Config.SCORING.STRIKE_BONUS);
+  assert.equal(state.throwIndex, 1);
+  assert.equal(strikeRes.isGameOver, false);
+
+  // Advance to 5th throw
+  state.throwIndex = 4;
+  state.rackThrows = 2;
+  state.throwKnocked = 4;
+  state.pins = Rules.createRack(2);
+  state.pins.forEach((p) => {
+    p.state = "knocked";
+  });
+
+  const clearRes = Rules.resolveThrowOutcome(state);
+  assert.equal(clearRes.isStrike, false);
+  assert.equal(clearRes.clearedAll, true);
+  assert.equal(clearRes.label, "/");
+  assert.equal(clearRes.isGameOver, true);
+  assert.equal(state.newBestAchieved, true);
+});
+
+test("rank evaluation returns S, A, B, C according to thresholds", () => {
+  assert.equal(Rules.evaluateRank(3100, 0).rank, "S");
+  assert.equal(Rules.evaluateRank(1200, 2).rank, "S");
+  assert.equal(Rules.evaluateRank(2200, 1).rank, "A");
+  assert.equal(Rules.evaluateRank(1300, 0).rank, "B");
+  assert.equal(Rules.evaluateRank(600, 0).rank, "C");
+});
+
+test("rack mixes big/slow heavy pins and small/fast sprinter pins", () => {
+  const rack1 = Rules.createRack(1);
+  const heavyPins = rack1.filter((p) => p.type === "heavy");
+  const sprinterPins = rack1.filter((p) => p.type === "sprinter");
+  assert.ok(heavyPins.length >= 1, "Expected at least 1 heavy pin");
+  assert.ok(sprinterPins.length >= 1, "Expected at least 1 sprinter pin");
+  assert.ok(heavyPins[0].radius > sprinterPins[0].radius, "Heavy pin must be larger than sprinter pin");
+});
+
+test("stress-free stationary mode keeps pins from dodging while normal mode evades", () => {
+  // Stationary mode
+  const calmState = Rules.createInitialState({ stressFreeMode: true });
+  calmState.phase = "ROLLING";
+  calmState.ball.active = true;
+  calmState.ball.x = 0;
+  calmState.ball.y = 0.45;
+  calmState.ball.vy = 1.0;
+
+  const frontPin = calmState.pins[0];
+  const origX = frontPin.x;
+  for (let i = 0; i < 30; i++) {
+    PinAI.updateRollingPinsAI(calmState, 1 / 60);
+  }
+  assert.ok(Math.abs(frontPin.x - origX) < 0.001, "Pins must stay stationary in stress-free mode");
+
+  // Normal runaway mode
+  const runawayState = Rules.createInitialState({ stressFreeMode: false });
+  runawayState.phase = "ROLLING";
+  runawayState.ball.active = true;
+  runawayState.ball.x = 0;
+  runawayState.ball.y = 0.45;
+  runawayState.ball.vy = 1.0;
+
+  const cowardPin = runawayState.pins[0]; // slot 0 is coward in rack 1
+  const startX = cowardPin.x;
+  for (let i = 0; i < 30; i++) {
+    PinAI.updateRollingPinsAI(runawayState, 1 / 60);
+  }
+  assert.ok(Math.abs(cowardPin.x - startX) > 0.1, "Coward pin should dodge sideways in normal mode");
+});
+
+test("gutter shield blocks gutter drop once and bounces ball back onto lane", () => {
+  const state = Rules.createInitialState();
+  state.phase = "ROLLING";
+  state.gutterShield = true;
+  state.ball.active = true;
+  state.ball.x = 1.03;
+  state.ball.y = 0.4;
+  state.ball.vx = 0.5;
+  state.ball.vy = 0.9;
+
+  let bounced = false;
+  Physics.updatePhysics(state, 1 / 60, {
+    onShieldBounce: () => {
+      bounced = true;
+    },
+  });
+
+  assert.equal(bounced, true);
+  assert.equal(state.gutterShield, false);
+  assert.equal(state.ball.inGutter, false);
+  assert.ok(state.ball.x < 1.0, "Ball should be bounced inside lane");
+  assert.ok(state.ball.vx < 0, "Ball velocity should reverse inward");
+  assert.equal(state.shieldSaves, 1);
+});
+
+test("knocked pin initializes realistic 3D toppling pitch/yaw/roll and triggers deck bounce", () => {
+  const state = Rules.createInitialState();
+  const pin = state.pins[0];
+  Physics.knockPin(state, pin, 0.9, 1.2);
+
+  assert.equal(pin.state, "knocked");
+  assert.ok(pin.fallPitchVel > 5);
+  assert.ok(Math.abs(pin.fallRollVel) > 2);
+
+  let bounceCalls = 0;
+  for (let i = 0; i < 90; i++) {
+    Physics.updatePhysics(state, 1 / 60, {
+      onPinBounce: () => {
+        bounceCalls += 1;
+      },
+    });
+  }
+  assert.ok(bounceCalls >= 1, "Falling pin should bounce on the maple wood deck");
+});
+
+test("storage persists and restores best score, sound, speed, skin, and stress-free settings", () => {
+  const map = new Map();
+  const mockStore = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+
+  Storage.saveBestScore(2450, mockStore);
+  Storage.saveSoundEnabled(false, mockStore);
+  Storage.saveSpeedPreset("fast", mockStore);
+  Storage.saveBallSkin("goldenStar", mockStore);
+  Storage.saveStressFreeMode(true, mockStore);
+
+  const loaded = Storage.loadSettings(mockStore);
+  assert.equal(loaded.bestScore, 2450);
+  assert.equal(loaded.soundEnabled, false);
+  assert.equal(loaded.speedPreset, "fast");
+  assert.equal(loaded.ballSkin, "goldenStar");
+  assert.equal(loaded.stressFreeMode, true);
+});
+
+test("touch steering stops cleanly when finger is lifted during roll", () => {
+  const state = Rules.createInitialState();
+  state.phase = "ROLLING";
+  state.ball.active = true;
+  state.ball.x = 0;
+  state.ball.y = 0.2;
+  state.ball.vy = 0.9;
+  state.pointer.active = true;
+  state.pointer.pointerType = "touch";
+  state.pointer.steeredThisRoll = true;
+  state.pointer.canvasX = 620; // far right
+
+  // Finger lifted: should NOT apply active curve steering
+  state.pointer.down = false;
+  Physics.updatePhysics(state, 1 / 60);
+  assert.equal(state.ball.vx, 0);
+
+  // Finger pressed down: should steer right
+  state.pointer.down = true;
+  Physics.updatePhysics(state, 1 / 60);
+  assert.ok(state.ball.vx > 0, "Touch drag while finger is down should curve the ball");
+});
+
+test("computeBestProgress tracks progress toward and past previous best record", () => {
+  const mid = Rules.computeBestProgress(1200, 2400);
+  assert.equal(mid.target, 2400);
+  assert.equal(mid.ratio, 0.5);
+  assert.equal(mid.passedBest, false);
+  assert.equal(mid.remaining, 1200);
+
+  const beat = Rules.computeBestProgress(2600, 2400);
+  assert.equal(beat.passedBest, true);
+  assert.equal(beat.ratio, 1);
+  assert.equal(beat.remaining, 0);
+});
+
+test("index.html contains all script files and DOM element IDs referenced by src/main.js", () => {
+  const rootDir = path.resolve(__dirname, "..");
+  const html = fs.readFileSync(path.join(rootDir, "index.html"), "utf8");
+  const mainSrc = fs.readFileSync(path.join(rootDir, "src", "main.js"), "utf8");
+
+  const ids = Array.from(mainSrc.matchAll(/getElementById\("([^"]+)"\)/g), (m) => m[1]);
+  assert.ok(ids.length > 20, "Expected main.js to bind UI elements");
+  const missingIds = ids.filter((id) => !html.includes(`id="${id}"`));
+  assert.deepEqual(missingIds, [], `Missing DOM IDs in index.html: ${missingIds.join(", ")}`);
+
+  const scripts = Array.from(html.matchAll(/<script src="([^"]+)"/g), (m) => m[1]);
+  assert.ok(scripts.length >= 8, "Expected modular scripts in index.html");
+  const missingScripts = scripts.filter((src) => !fs.existsSync(path.join(rootDir, src)));
+  assert.deepEqual(missingScripts, [], `Missing script files: ${missingScripts.join(", ")}`);
+});
