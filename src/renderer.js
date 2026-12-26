@@ -122,13 +122,14 @@
       ctx.fillStyle = gutterGrad;
       ctx.fill();
 
-      // Neon side bumper trim (glows bright cyan when Gutter Shield is active!)
+      // Neon side bumper trim (glows fiery gold in Fever, bright cyan when Gutter Shield is active!)
       ctx.save();
-      ctx.strokeStyle = state.gutterShield ? "#38e8ff" : theme.bumper;
-      ctx.lineWidth = state.gutterShield ? 5 : 3;
-      if (state.gutterShield) {
-        ctx.shadowColor = "#38e8ff";
-        ctx.shadowBlur = 12;
+      const bumperColor = state.feverActive ? "#ffd23f" : state.gutterShield ? "#38e8ff" : theme.bumper;
+      ctx.strokeStyle = bumperColor;
+      ctx.lineWidth = state.feverActive || state.gutterShield ? 5.5 : 3;
+      if (state.feverActive || state.gutterShield) {
+        ctx.shadowColor = bumperColor;
+        ctx.shadowBlur = state.reducedMotion ? 4 : 15;
       }
       ctx.beginPath();
       ctx.moveTo(pBL.x, pBL.y);
@@ -511,15 +512,42 @@
       // Dynamic cylindrical highlight shifts as pin rolls on its side!
       const shadeShift = rollShading * w * 0.35;
       const bodyGrad = ctx.createLinearGradient(-w * 0.65 + shadeShift, -h, w * 0.65 + shadeShift, 0);
-      bodyGrad.addColorStop(0, "#ffffff");
-      bodyGrad.addColorStop(0.58, "#f2f4fb");
-      bodyGrad.addColorStop(1, "#c2cce3");
+      if (pin.isGoldenKing) {
+        bodyGrad.addColorStop(0, "#fff6b3");
+        bodyGrad.addColorStop(0.5, "#ffd23f");
+        bodyGrad.addColorStop(1, "#cc7a00");
+      } else {
+        bodyGrad.addColorStop(0, "#ffffff");
+        bodyGrad.addColorStop(0.58, "#f2f4fb");
+        bodyGrad.addColorStop(1, "#c2cce3");
+      }
       ctx.fillStyle = bodyGrad;
       ctx.fill();
 
-      ctx.strokeStyle = "rgba(25, 32, 58, 0.52)";
-      ctx.lineWidth = Math.max(1.2, 1.8 * s);
+      ctx.strokeStyle = pin.isGoldenKing ? "#fff3a0" : "rgba(25, 32, 58, 0.52)";
+      ctx.lineWidth = Math.max(1.2, (pin.isGoldenKing ? 2.4 : 1.8) * s);
       ctx.stroke();
+
+      // Golden King Pin royal crown on top!
+      if (pin.isGoldenKing) {
+        ctx.save();
+        ctx.translate(0, -h * 1.03);
+        ctx.fillStyle = "#ffd23f";
+        ctx.strokeStyle = "#8a4b00";
+        ctx.lineWidth = Math.max(1.2, 1.8 * s);
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.36, 0);
+        ctx.lineTo(-w * 0.42, -h * 0.16);
+        ctx.lineTo(-w * 0.14, -h * 0.08);
+        ctx.lineTo(0, -h * 0.22);
+        ctx.lineTo(w * 0.14, -h * 0.08);
+        ctx.lineTo(w * 0.42, -h * 0.16);
+        ctx.lineTo(w * 0.36, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Personality accessories (clipped softly by proportions)
       if (pin.type === "coward") {
@@ -733,6 +761,14 @@
       } else {
         // === STANDING PIN ===
         ctx.save();
+        if (pin.isGoldenKing) {
+          const glowPulse = state.reducedMotion ? 1 : 0.9 + 0.12 * Math.sin(state.time * 7);
+          ctx.strokeStyle = "rgba(255, 210, 63, 0.85)";
+          ctx.lineWidth = 2.5 * s;
+          ctx.beginPath();
+          ctx.ellipse(ground.x, ground.y + 3 * s, w * 0.95 * glowPulse, w * 0.44 * glowPulse, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         const shadowScale = clamp(1 - pin.z * 1.4, 0.45, 1);
         ctx.fillStyle = "rgba(15, 10, 5, 0.32)";
         ctx.beginPath();
@@ -808,7 +844,20 @@
       ctx.fill();
       ctx.restore();
 
-      // Active Gutter Shield protective aura around the ball
+      // Active Gutter Shield or FEVER blazing aura around the ball
+      if (state.feverActive) {
+        ctx.save();
+        const fp = state.reducedMotion ? 1 : 0.92 + 0.12 * Math.sin(state.time * 14);
+        const fireGrad = ctx.createRadialGradient(pos.x, pos.y - r * 0.15, r * 0.8, pos.x, pos.y - r * 0.15, r * 1.75 * fp);
+        fireGrad.addColorStop(0, "rgba(255, 210, 63, 0.65)");
+        fireGrad.addColorStop(0.55, "rgba(255, 86, 120, 0.35)");
+        fireGrad.addColorStop(1, "rgba(255, 86, 120, 0)");
+        ctx.fillStyle = fireGrad;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y - r * 0.15, r * 1.75 * fp, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       if (state.gutterShield) {
         ctx.save();
         const pulse = state.reducedMotion ? 1 : 0.92 + 0.08 * Math.sin(state.time * 7);
@@ -1030,7 +1079,115 @@
       ctx.textAlign = "right";
       ctx.fillStyle = "#ffd23f";
       ctx.fillText(`BEST ${state.bestScore.toLocaleString()}`, W - padX, barY + 13);
+
+      // Sleek FEVER gauge pill centered under top progress bar
+      const feverW = 148;
+      const feverH = 16;
+      const fx = CENTER_X - feverW / 2;
+      const fy = barY + 13;
+      ctx.fillStyle = state.feverActive ? "rgba(255, 86, 120, 0.92)" : "rgba(12, 16, 34, 0.86)";
+      ctx.strokeStyle = state.feverActive ? "#ffd23f" : "rgba(255, 255, 255, 0.2)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(fx, fy, feverW, feverH, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      if (!state.feverActive && state.feverMeter > 0) {
+        const fw = Math.max(8, ((feverW - 4) * state.feverMeter) / 100);
+        const fg = ctx.createLinearGradient(fx, 0, fx + feverW, 0);
+        fg.addColorStop(0, "#ff9f1c");
+        fg.addColorStop(1, "#ff5678");
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.roundRect(fx + 2, fy + 2, fw, feverH - 4, 999);
+        ctx.fill();
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 10px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.fillText(state.feverActive ? "🔥 FEVER x2 ACTIVE!" : `🔥 FEVER ${Math.round(state.feverMeter)}%`, CENTER_X, fy + feverH / 2 + 0.5);
       ctx.restore();
+    }
+
+    // Mechanical bowling alley pinsetter sweep bar descending & lifting on fresh rack!
+    drawPinsetterGate(state) {
+      if (!state.pinsetterTimer || state.pinsetterTimer <= 0 || state.reducedMotion) return;
+      const ctx = this.ctx;
+      const total = GAME.PINSETTER_DURATION_SEC;
+      const p = 1 - state.pinsetterTimer / total; // 0 -> 1
+      // Smooth drop (0..0.42), brief hold (0.42..0.58), smooth retract (0.58..1.0)
+      let depth = 0;
+      if (p < 0.42) depth = Math.sin((p / 0.42) * Math.PI * 0.5);
+      else if (p < 0.58) depth = 1;
+      else depth = Math.cos(((p - 0.58) / 0.42) * Math.PI * 0.5);
+
+      const deckTop = project(0, 0.96).y;
+      const deckFront = project(0, 0.58).y;
+      const barY = deckTop - 72 + depth * (deckFront - deckTop + 32);
+      const barHalfW = project(1.06, 0.68).x - CENTER_X;
+
+      ctx.save();
+      // Vertical pneumatic pistons
+      ctx.fillStyle = "#3a4569";
+      ctx.fillRect(CENTER_X - barHalfW * 0.72, 92, 10, Math.max(0, barY - 92));
+      ctx.fillRect(CENTER_X + barHalfW * 0.72 - 10, 92, 10, Math.max(0, barY - 92));
+
+      // Main neon-trimmed mechanical pinsetter sweep gate
+      const gateGrad = ctx.createLinearGradient(0, barY - 24, 0, barY + 14);
+      gateGrad.addColorStop(0, "#2f395e");
+      gateGrad.addColorStop(1, "#161c33");
+      ctx.fillStyle = gateGrad;
+      ctx.strokeStyle = "#38e8ff";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(CENTER_X - barHalfW, barY - 22, barHalfW * 2, 34, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Caution/arcade stripes on sweep bar
+      ctx.fillStyle = "#ffd23f";
+      ctx.font = "900 13px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`🎳 RACK ${state.rack} PINSETTER`, CENTER_X, barY - 5);
+      ctx.restore();
+    }
+
+    // Expanding impact shockwaves & fluttering 3D celebration confetti
+    drawShockwavesAndConfetti(state) {
+      const ctx = this.ctx;
+      if (state.shockwaves) {
+        for (const sw of state.shockwaves) {
+          const p = project(sw.x, sw.y, 0.02);
+          const progress = 1 - sw.life / sw.maxLife;
+          const rad = (14 + progress * 72 * sw.scale) * p.scale;
+          const alpha = clamp(sw.life / sw.maxLife, 0, 1) * 0.8;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = Math.max(1.5, (1 - progress) * 5);
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, rad, rad * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      if (state.confetti) {
+        for (const cf of state.confetti) {
+          const alpha = clamp(cf.life / cf.maxLife, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(cf.x, cf.y);
+          ctx.rotate(cf.rot);
+          ctx.scale(1, Math.cos(cf.flip));
+          ctx.fillStyle = cf.color;
+          ctx.fillRect(-cf.w / 2, -cf.h / 2, cf.w, cf.h);
+          ctx.restore();
+        }
+      }
     }
 
     // Mario Kart-style 3-2-1-BOWL countdown overlay
@@ -1433,7 +1590,9 @@
       }
 
       this.drawTouchOffsetGuide(state);
+      this.drawShockwavesAndConfetti(state);
       this.drawParticlesAndPopups(state);
+      this.drawPinsetterGate(state);
       this.drawBanner(state);
       this.drawTopProgressBar(state);
       this.drawCountdown(state);

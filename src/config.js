@@ -27,8 +27,10 @@
     CLEAR_DELAY_MS: 1250,
     SLOWMO_DURATION_SEC: 0.85,
     SLOWMO_TIME_SCALE: 0.28,
+    PINSETTER_DURATION_SEC: 0.72,
     DEFAULT_GOAL_SCORE: 2000,
     TOUCH_OFFSET_Y: 82,
+    TOP_SCORES_LIMIT: 5,
   };
 
   const PHYSICS = {
@@ -76,6 +78,11 @@
     CURVE_BONUS: 35,
     HEAVY_BONUS: 60,
     SPRINTER_BONUS: 80,
+    KING_PIN_BONUS: 300,
+    FEVER_MULTIPLIER: 2,
+    FEVER_PER_PIN: 15,
+    FEVER_CURVE_EXTRA: 10,
+    FEVER_KING_EXTRA: 40,
     STRIKE_BONUS: 500,
     CLEAR_BONUS: 250,
     NEAR_MISS_EDGE_BONUS: 45,
@@ -86,6 +93,15 @@
     RANK_S_STRIKES: 2,
     RANK_A_SCORE: 2000,
     RANK_B_SCORE: 1150,
+  };
+
+  const ACHIEVEMENTS = {
+    first_curve: { id: "first_curve", icon: "🌀", title: "커브 마스터", desc: "커브 샷으로 도망 핀 명중!" },
+    chain_master: { id: "chain_master", icon: "⚡", title: "도미노 4연쇄", desc: "한 번에 4연쇄 콤보 달성!" },
+    king_hunter: { id: "king_hunter", icon: "👑", title: "킹핀 헌터", desc: "황금 왕관 킹핀 격파 (+300)!" },
+    fever_time: { id: "fever_time", icon: "🔥", title: "피버 타임!", desc: "피버 모드 발동 · 점수 2배!" },
+    shield_miracle: { id: "shield_miracle", icon: "🛡️", title: "기적의 세이브", desc: "거터 가드로 도랑 탈출!" },
+    strike_ace: { id: "strike_ace", icon: "🎳", title: "퍼펙트 스트라이크", desc: "원샷 올킬 스트라이크 달성!" },
   };
 
   const SPEED_PRESETS = {
@@ -282,12 +298,14 @@
 
   const STORAGE_KEYS = {
     BEST_SCORE: "runaway_bowl_best_score_v1",
+    TOP_SCORES: "runaway_bowl_top_scores_v1",
     SOUND_ENABLED: "runaway_bowl_sound_v1",
     SPEED_PRESET: "runaway_bowl_speed_v1",
     BALL_SKIN: "runaway_bowl_skin_v1",
     STRESS_FREE: "runaway_bowl_stress_free_v1",
     PIN_FACE_DATA: "runaway_bowl_pin_face_v1",
     PIN_FACE_TARGET: "runaway_bowl_pin_face_target_v1",
+    PIN_FACE_PRESET: "runaway_bowl_pin_face_preset_v1",
   };
 
   return {
@@ -295,6 +313,7 @@
     GAME,
     PHYSICS,
     SCORING,
+    ACHIEVEMENTS,
     SPEED_PRESETS,
     BALL_SKINS,
     STAGE_THEMES,

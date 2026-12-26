@@ -56,19 +56,32 @@
           도망가는 볼링핀 게임 화면입니다. 방향키나 마우스, 터치로 볼링공을 조준하고 굴려 핀을 쓰러뜨립니다.
         </canvas>
 
+        <!-- 실시간 업적 달성 토스트 -->
+        <div class="achievement-toast" id="achievementToast" role="status" aria-live="polite" hidden>
+          <span class="ach-icon" id="achToastIcon">🏆</span>
+          <div class="ach-body">
+            <span class="ach-kicker">업적 달성!</span>
+            <strong id="achToastTitle">커브 마스터</strong>
+            <span class="ach-desc" id="achToastDesc">커브 샷으로 도망 핀 명중!</span>
+          </div>
+        </div>
+
         <!-- 하단 상태 HUD -->
         <div class="hud-bottom" id="hudBottom">
           <div class="hud-chip" id="phaseHint" aria-live="polite">마우스·터치 또는 ← → 조준 · 클릭/Space 홀드 후 투구!</div>
         </div>
 
-        <!-- 시작 화면 오버레이 -->
+        <!-- 시작 화면 오버레이 (첫 화면에 시작 버튼 즉시 노출 + 1클릭 체험 옵션) -->
         <div class="overlay active" id="startOverlay">
           <div class="modal-card start-card">
-            <div class="neon-tag">5투구 아케이드 볼링 쇼다운</div>
+            <div class="neon-tag">🎳 5투구 아케이드 볼링 쇼다운</div>
             <h2>도망가는 볼링핀</h2>
             <p class="one-line-guide">
-              <strong>조작:</strong> 마우스·터치·←→ 조준/커브, 클릭·Space 홀드 투구 · <strong>주의:</strong> 양옆 도랑을 피하고 도망치는 핀을 잡으세요!
+              <strong>조작:</strong> 마우스·터치·←→ 조준/커브, 클릭·Space 홀드 투구 · <strong>목표:</strong> 👑 황금 킹핀 &amp; 🔥 피버(점수 2배)를 노려라!
             </p>
+
+            <button id="startBtn" class="primary-btn hero-start-btn">🎳 바로 게임 시작하기</button>
+            <p class="key-note hero-note">Space / Enter 키로 바로 시작 · 시작 직후 3·2·1 신호 후 투구!</p>
 
             <!-- 속도 & 볼링공 스킨 선택 -->
             <div class="setup-section">
@@ -103,38 +116,44 @@
               <label class="toggle-row">
                 <div class="toggle-text">
                   <strong>🧘 스트레스 해소 모드 (볼링핀 안 움직임)</strong>
-                  <span>핀이 도망치지 않고 가만히 서 있어 시원하게 날릴 수 있어요</span>
+                  <span>핀이 도망치지 않고 서 있어 시원하게 날릴 수 있어요</span>
                 </div>
                 <input type="checkbox" class="toggle-input" data-stress-toggle />
                 <span class="toggle-switch" aria-hidden="true"></span>
               </label>
 
-              <!-- 볼링핀 머리 사람 사진 교체 -->
-              <div class="face-custom-row">
-                <div class="face-preview-wrap">
-                  <img class="face-preview-img" data-face-preview alt="적용된 핀 얼굴 미리보기" />
-                  <span class="face-placeholder">😊</span>
-                </div>
-                <div class="face-custom-info">
-                  <strong>📷 핀 머리 사진 교체</strong>
-                  <span class="face-status" data-face-status>기본 캐릭터 얼굴</span>
-                  <div class="face-actions">
-                    <label class="mini-btn accent-btn">
-                      사진 선택
-                      <input type="file" accept="image/*" hidden data-face-upload />
-                    </label>
-                    <select class="mini-select" data-face-target aria-label="사진 적용 핀 범위">
-                      <option value="all">전체 핀</option>
-                      <option value="heavy">묵직한 핀만</option>
-                    </select>
-                    <button type="button" class="mini-btn" data-face-reset>복원</button>
+              <!-- 볼링핀 머리 사람 사진 + 1클릭 표정 프리셋 -->
+              <div class="face-custom-box">
+                <div class="face-custom-row">
+                  <div class="face-preview-wrap">
+                    <img class="face-preview-img" data-face-preview alt="적용된 핀 얼굴 미리보기" />
+                    <span class="face-placeholder">😊</span>
                   </div>
+                  <div class="face-custom-info">
+                    <strong>📷 핀 머리 사진 · 1클릭 표정 교체</strong>
+                    <span class="face-status" data-face-status>기본 캐릭터 얼굴</span>
+                    <div class="face-actions">
+                      <label class="mini-btn accent-btn">
+                        내 사진
+                        <input type="file" accept="image/*" hidden data-face-upload />
+                      </label>
+                      <select class="mini-select" data-face-target aria-label="사진 적용 핀 범위">
+                        <option value="all">전체 핀</option>
+                        <option value="heavy">묵직한 핀만</option>
+                      </select>
+                      <button type="button" class="mini-btn" data-face-reset>복원</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="preset-chips" role="group" aria-label="1클릭 핀 얼굴 프리셋">
+                  <button type="button" class="preset-chip active" data-face-preset="default">🎳 기본</button>
+                  <button type="button" class="preset-chip" data-face-preset="boss">💼 부장</button>
+                  <button type="button" class="preset-chip" data-face-preset="imp">😈 악동</button>
+                  <button type="button" class="preset-chip" data-face-preset="alien">👽 외계인</button>
+                  <button type="button" class="preset-chip" data-face-preset="robot">🤖 로봇</button>
                 </div>
               </div>
             </div>
-
-            <button id="startBtn" class="primary-btn">🎳 게임 시작하기</button>
-            <p class="key-note">Space 또는 Enter 키로 바로 시작 · 시작 직후 3·2·1 신호 후 투구!</p>
           </div>
         </div>
 
@@ -161,6 +180,7 @@
             <p class="subtitle" id="resultComment">도망쳐도 소용없다는 걸 완벽히 증명했습니다.</p>
 
             <div class="result-throws-row" id="resultThrowsRow"></div>
+            <div class="result-ach-row" id="resultAchRow" hidden></div>
 
             <div class="result-grid">
               <div class="result-item">
@@ -191,6 +211,7 @@
 
             <div class="result-actions">
               <button id="playAgainBtn" class="primary-btn">↻ 다시 도전하기 (R)</button>
+              <button id="shareCardBtn" class="share-btn">📸 결과 카드 이미지 저장 / 공유</button>
               <button id="resultMenuBtn" class="secondary-btn">⚙ 옵션 · 공 · 사진 바꾸기</button>
             </div>
           </div>
@@ -241,6 +262,23 @@
               </div>
             </div>
           </div>
+          <div class="preset-chips compact" role="group" aria-label="1클릭 핀 얼굴 프리셋">
+            <button type="button" class="preset-chip active" data-face-preset="default">🎳 기본</button>
+            <button type="button" class="preset-chip" data-face-preset="boss">💼 부장</button>
+            <button type="button" class="preset-chip" data-face-preset="imp">😈 악동</button>
+            <button type="button" class="preset-chip" data-face-preset="alien">👽 외계인</button>
+            <button type="button" class="preset-chip" data-face-preset="robot">🤖 로봇</button>
+          </div>
+        </div>
+
+        <!-- 명예의 전당 TOP 5 -->
+        <div class="panel-card hall-card">
+          <div class="card-header">
+            <span>🏆 내 명예의 전당 TOP 5</span>
+          </div>
+          <ol class="hall-list" id="hallOfFameList">
+            <li class="hall-empty">아직 기록이 없어요. 첫 점수에 도전해 보세요!</li>
+          </ol>
         </div>
 
         <!-- 핀 도감 (크고 느린 핀 + 작고 빠른 핀 포함 5종) -->
@@ -342,6 +380,8 @@
   <script src="src/physics.js"></script>
   <script src="src/audio.js"></script>
   <script src="src/voices.js"></script>
+  <script src="src/facePresets.js"></script>
+  <script src="src/shareCard.js"></script>
   <script src="src/renderer.js"></script>
   <script src="src/input.js"></script>
   <script src="src/main.js"></script>

@@ -7,6 +7,8 @@
   const Physics = window.RunawayPhysics;
   const Renderer = window.RunawayRenderer;
   const Input = window.RunawayInput;
+  const FacePresets = window.RunawayFacePresets;
+  const ShareCard = window.RunawayShareCard;
 
   const { GAME, PHYSICS, PIN_META } = Config;
   const { clamp, randRange, pick, screenToLaneX } = Rules;
@@ -31,10 +33,16 @@
   const pauseRestartBtn = document.getElementById("pauseRestartBtn");
   const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
+  const shareCardBtn = document.getElementById("shareCardBtn");
   const resultMenuBtn = document.getElementById("resultMenuBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const restartBtn = document.getElementById("restartBtn");
   const soundBtn = document.getElementById("soundBtn");
+  const achievementToastEl = document.getElementById("achievementToast");
+  const achToastIconEl = document.getElementById("achToastIcon");
+  const achToastTitleEl = document.getElementById("achToastTitle");
+  const achToastDescEl = document.getElementById("achToastDesc");
+  const hallOfFameListEl = document.getElementById("hallOfFameList");
 
   // Options controls (Start modal + Quick sidebar sync)
   const speedButtons = Array.from(document.querySelectorAll("[data-speed]"));
@@ -43,6 +51,7 @@
   const faceUploadInputs = Array.from(document.querySelectorAll("[data-face-upload]"));
   const faceResetButtons = Array.from(document.querySelectorAll("[data-face-reset]"));
   const faceTargetSelects = Array.from(document.querySelectorAll("[data-face-target]"));
+  const facePresetButtons = Array.from(document.querySelectorAll("[data-face-preset]"));
   const facePreviewImgs = Array.from(document.querySelectorAll("[data-face-preview]"));
   const faceStatusTexts = Array.from(document.querySelectorAll("[data-face-status]"));
 
@@ -58,6 +67,7 @@
   const finalMaxComboEl = document.getElementById("finalMaxCombo");
   const finalNearMissEl = document.getElementById("finalNearMiss");
   const resultThrowsRowEl = document.getElementById("resultThrowsRow");
+  const resultAchRowEl = document.getElementById("resultAchRow");
 
   // Load persisted settings & reduced motion preference
   const saved = Storage.loadSettings();
@@ -73,8 +83,12 @@
     ballSkin: saved.ballSkin,
     stressFreeMode: saved.stressFreeMode,
     pinFaceTarget: saved.pinFaceTarget,
+    pinFacePreset: saved.pinFacePreset,
     reducedMotion: reducedMotionQuery ? reducedMotionQuery.matches : false,
   });
+
+  let topScoresCache = saved.topScores || [];
+  let toastTimer = null;
 
   if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
     reducedMotionQuery.addEventListener("change", (ev) => {
@@ -156,9 +170,61 @@
     reader.readAsDataURL(file);
   }
 
-  // Restore saved pin head photo if present
+  // Restore saved custom photo OR 1-click preset face
   if (saved.pinFaceData) {
     applyFaceImageFromDataUrl(saved.pinFaceData, false);
+  } else if (saved.pinFacePreset && saved.pinFacePreset !== "default" && FacePresets) {
+    const presetUrl = FacePresets.createPresetFaceDataUrl(saved.pinFacePreset);
+    if (presetUrl) applyFaceImageFromDataUrl(presetUrl, false);
+  }
+
+  function applyFacePreset(presetId) {
+    state.pinFacePreset = presetId || "default";
+    Storage.savePinFacePreset(state.pinFacePreset);
+    if (state.pinFacePreset === "default") {
+      applyFaceImageFromDataUrl("", true);
+    } else if (FacePresets) {
+      const url = FacePresets.createPresetFaceDataUrl(state.pinFacePreset);
+      applyFaceImageFromDataUrl(url, false);
+      Storage.savePinFace("", state.pinFaceTarget);
+      const item = FacePresets.PRESET_LIST.find((p) => p.id === state.pinFacePreset);
+      faceStatusTexts.forEach((el) => {
+        el.textContent = item ? `${item.emoji} ${item.label} 프리셋 적용!` : "프리셋 적용!";
+      });
+    }
+    syncOptionControls();
+  }
+
+  function showAchievementToast(ach) {
+    if (!ach || !achievementToastEl) return;
+    achToastIconEl.textContent = ach.icon;
+    achToastTitleEl.textContent = ach.title;
+    achToastDescEl.textContent = ach.desc;
+    achievementToastEl.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      achievementToastEl.hidden = true;
+      toastTimer = null;
+    }, 2400);
+  }
+
+  function renderHallOfFame(list) {
+    if (!hallOfFameListEl) return;
+    hallOfFameListEl.innerHTML = "";
+    if (!list || list.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "hall-empty";
+      empty.textContent = "아직 기록이 없어요. 첫 점수에 도전해 보세요!";
+      hallOfFameListEl.appendChild(empty);
+      return;
+    }
+    list.forEach((item, idx) => {
+      const li = document.createElement("li");
+      li.className = "hall-item";
+      const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`;
+      li.innerHTML = `<span class="hall-rank-num">${medal}</span><span class="hall-score">${item.score.toLocaleString()}점</span><span class="hall-meta">${item.rank}등급 · ${item.pins}핀 · ${item.mode}</span>`;
+      hallOfFameListEl.appendChild(li);
+    });
   }
 
   // ==================== UI HELPERS ====================
@@ -198,6 +264,10 @@
     faceTargetSelects.forEach((sel) => {
       sel.value = state.pinFaceTarget;
     });
+    facePresetButtons.forEach((btn) => {
+      const active = btn.getAttribute("data-face-preset") === state.pinFacePreset;
+      btn.classList.toggle("active", active);
+    });
   }
 
   function updateHud() {
@@ -208,8 +278,9 @@
     const standing = Rules.getStandingPins(state.pins).length;
     remainingPinsTextEl.textContent = `남은 핀 ${standing} / 10`;
 
-    // Status badges (stress-free mode & active gutter shield)
+    // Status badges (fever, stress-free mode & active gutter shield)
     const badges = [];
+    if (state.feverActive) badges.push("🔥 FEVER x2");
     if (state.stressFreeMode) badges.push("🧘 핀 고정");
     if (state.gutterShield) badges.push("🛡️ 가드 ON");
     modeStatusBadgeEl.textContent = badges.join(" · ");
@@ -283,6 +354,40 @@
       life: 1.0,
       maxLife: 1.0,
     });
+  }
+
+  function spawnShockwave(x, y, color = "#38e8ff", scale = 1) {
+    if (state.reducedMotion) return;
+    state.shockwaves.push({
+      x,
+      y,
+      color,
+      scale,
+      life: 0.36,
+      maxLife: 0.36,
+    });
+  }
+
+  function spawnConfetti(count = 40) {
+    if (state.reducedMotion) return;
+    const colors = ["#ffd23f", "#38e8ff", "#ff5678", "#66f598", "#c77dff", "#ffffff"];
+    for (let i = 0; i < count; i++) {
+      state.confetti.push({
+        x: randRange(60, Config.CANVAS.WIDTH - 60),
+        y: randRange(60, 240),
+        vx: randRange(-140, 140),
+        vy: randRange(-190, -40),
+        w: randRange(7, 12),
+        h: randRange(4, 8),
+        rot: randRange(0, Math.PI * 2),
+        rotVel: randRange(-8, 8),
+        flip: randRange(0, Math.PI * 2),
+        flipVel: randRange(6, 14),
+        color: pick(colors),
+        life: randRange(1.1, 2.0),
+        maxLife: 2.0,
+      });
+    }
   }
 
   function spawnParticles(x, y, z, count, color, speed = 0.6, size = 5) {
@@ -365,6 +470,11 @@
     state.bestCombo = 0;
     state.nearMissCount = 0;
     state.shieldSaves = 0;
+    state.kingPinsKnocked = 0;
+    state.feverMeter = 0;
+    state.feverActive = false;
+    state.feverThrowsLeft = 0;
+    state.unlockedAchievements = [];
     state.throwKnocked = 0;
     state.throwCombo = 0;
     state.throwCurveUsed = 0;
@@ -375,8 +485,11 @@
     state.slowMoTimer = 0;
     state.slowMoTriggeredThisThrow = false;
     state.shakeTime = 0;
+    state.pinsetterTimer = GAME.PINSETTER_DURATION_SEC;
     state.banner = null;
     state.particles = [];
+    state.confetti = [];
+    state.shockwaves = [];
     state.popups = [];
     state.trail = [];
 
@@ -417,13 +530,22 @@
     state.ball = Rules.createBall(0);
     state.shieldPickup = Rules.createShieldPickup(state.throwIndex, state.gutterShield);
 
+    if (state.feverActive) {
+      state.feverThrowsLeft -= 1;
+      if (state.feverThrowsLeft <= 0) {
+        state.feverActive = false;
+        state.feverMeter = 0;
+      }
+    }
+
     if (resetRack) {
       state.rack += 1;
       state.rackThrows = 0;
       state.pins = Rules.createRack(state.rack);
+      state.pinsetterTimer = GAME.PINSETTER_DURATION_SEC;
       const theme = Rules.getStageTheme(state.rack);
-      showBanner(`RACK ${state.rack}!`, `${theme.name} · 난이도 상승!`, theme.neonSign, 1.35);
-      setCommentary(`새로운 ${state.rack}번째 랙(${theme.name}) 등장! 레인 분위기와 패턴이 바뀌었습니다!`);
+      showBanner(`RACK ${state.rack}!`, `${theme.name} · 👑 황금 킹핀 등장!`, theme.neonSign, 1.35);
+      setCommentary(`새로운 ${state.rack}번째 랙(${theme.name})! 기계식 핀세터가 황금 킹핀을 배치합니다!`);
     } else {
       state.pins = state.pins.filter((p) => p.state !== "knocked");
       state.pins.forEach((p) => {
@@ -461,6 +583,15 @@
     Storage.saveBestScore(state.bestScore);
 
     const rankInfo = Rules.evaluateRank(state.score, state.strikes);
+    topScoresCache = Storage.recordTopScore({
+      score: state.score,
+      rank: rankInfo.rank,
+      pins: state.totalPinsKnocked,
+      strikes: state.strikes,
+      stressFreeMode: state.stressFreeMode,
+    });
+    renderHallOfFame(topScoresCache);
+
     resultRankEl.textContent = rankInfo.rank;
     resultRankEl.style.background = rankInfo.badgeBg;
     resultNewBestEl.hidden = !state.newBestAchieved;
@@ -484,6 +615,27 @@
       chip.textContent = `${idx + 1}구: ${res ? res.label : "-"}`;
       resultThrowsRowEl.appendChild(chip);
     });
+
+    // Render earned achievements inside Result modal
+    resultAchRowEl.innerHTML = "";
+    if (state.unlockedAchievements.length > 0) {
+      resultAchRowEl.hidden = false;
+      state.unlockedAchievements.forEach((id) => {
+        const meta = Config.ACHIEVEMENTS[id];
+        if (!meta) return;
+        const badge = document.createElement("span");
+        badge.className = "result-ach-badge";
+        badge.textContent = `${meta.icon} ${meta.title}`;
+        resultAchRowEl.appendChild(badge);
+      });
+    } else {
+      resultAchRowEl.hidden = true;
+    }
+
+    if (shareCardBtn) {
+      shareCardBtn.textContent = "📸 결과 카드 이미지 저장 / 공유";
+      shareCardBtn.disabled = false;
+    }
 
     resultOverlayEl.classList.add("active");
     updateHud();
@@ -552,14 +704,24 @@
 
     if (outcome.kind === "strike") {
       sound.playStrike();
-      showBanner("STRIKE!!", `원샷 올킬! 보너스 +${outcome.bonus}점!`, "#ffd23f", 1.55);
-      setCommentary(`스트라이크!! 완벽한 일격으로 10핀을 휩쓸었습니다! (+${outcome.bonus})`);
+      const strikeAch = Rules.unlockAchievement(state, "strike_ace");
+      if (strikeAch) showAchievementToast(strikeAch);
+      if (Rules.addFeverProgress(state, 100)) {
+        const feverAch = Rules.unlockAchievement(state, "fever_time");
+        if (feverAch) showAchievementToast(feverAch);
+      }
+      showBanner("STRIKE!!", `원샷 올킬! 보너스 +${outcome.bonus}점 · 🔥 피버 발동!`, "#ffd23f", 1.65);
+      setCommentary(`스트라이크!! 완벽한 일격으로 10핀을 휩쓸고 피버 타임에 돌입합니다! (+${outcome.bonus})`);
+      spawnConfetti(58);
+      spawnShockwave(0, 0.76, "#ffd23f", 2.0);
       spawnParticles(0, 0.78, 0.12, 32, "#ffd23f", 1.1, 6);
       spawnParticles(0, 0.78, 0.14, 24, "#38e8ff", 0.95, 5);
     } else if (outcome.kind === "clear") {
       sound.playClear();
-      showBanner("ALL CLEAR!", `남은 핀 소탕 완료! 보너스 +${outcome.bonus}점!`, "#66f598", 1.4);
+      showBanner("ALL CLEAR!", `남은 핀 소탕 완료! 보너스 +${outcome.bonus}점!`, "#66f598", 1.45);
       setCommentary(`올클리어! 남은 핀을 모두 정리했습니다! (+${outcome.bonus})`);
+      spawnConfetti(36);
+      spawnShockwave(0, 0.78, "#66f598", 1.6);
       spawnParticles(0, 0.8, 0.1, 24, "#66f598", 0.9, 5.5);
     } else if (outcome.kind === "miss") {
       sound.playTaunt();
@@ -607,6 +769,15 @@
     onCommentary: setCommentary,
     onPopup: addPopup,
     onShake: triggerShake,
+    onShockwave: spawnShockwave,
+    onConfetti: spawnConfetti,
+    onAchievement: showAchievementToast,
+    onFeverStart: () => {
+      sound.playStrike();
+      showBanner("🔥 FEVER TIME!", "모든 핀 점수 2배! 불타는 볼링공 발동!", "#ff5678", 1.45);
+      spawnConfetti(42);
+      setCommentary("🔥 피버 타임 발동!! 지금부터 모든 핀 점수가 2배로 적용됩니다!");
+    },
     onSpawnParticles: spawnParticles,
     onHudUpdate: updateHud,
     onCurveSpark: (ball, applied) => {
@@ -648,9 +819,34 @@
       state.shakeTime = Math.max(0, state.shakeTime - rawDt);
     }
 
+    if (state.pinsetterTimer > 0) {
+      state.pinsetterTimer = Math.max(0, state.pinsetterTimer - rawDt);
+    }
+
     if (state.banner) {
       state.banner.timer -= rawDt;
       if (state.banner.timer <= 0) state.banner = null;
+    }
+
+    // Shockwave rings
+    for (let i = state.shockwaves.length - 1; i >= 0; i--) {
+      state.shockwaves[i].life -= rawDt;
+      if (state.shockwaves[i].life <= 0) state.shockwaves.splice(i, 1);
+    }
+
+    // 3D Confetti ribbons
+    for (let i = state.confetti.length - 1; i >= 0; i--) {
+      const cf = state.confetti[i];
+      cf.life -= rawDt;
+      if (cf.life <= 0) {
+        state.confetti.splice(i, 1);
+        continue;
+      }
+      cf.vy += 320 * rawDt;
+      cf.x += cf.vx * rawDt;
+      cf.y += cf.vy * rawDt;
+      cf.rot += cf.rotVel * rawDt;
+      cf.flip += cf.flipVel * rawDt;
     }
 
     // Particles
@@ -838,18 +1034,52 @@
   faceUploadInputs.forEach((input) => {
     input.addEventListener("change", (e) => {
       const file = e.target.files && e.target.files[0];
-      if (file) handleFaceFileUpload(file);
+      if (file) {
+        state.pinFacePreset = "custom";
+        Storage.savePinFacePreset("custom");
+        syncOptionControls();
+        handleFaceFileUpload(file);
+      }
       e.target.value = "";
     });
   });
 
   faceResetButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
-      applyFaceImageFromDataUrl("", true);
+      applyFacePreset("default");
       sound.playUiClick();
       setCommentary("핀 머리를 기본 캐릭터 얼굴로 되돌렸습니다.");
     });
   });
+
+  facePresetButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const presetId = btn.getAttribute("data-face-preset");
+      applyFacePreset(presetId);
+      sound.playUiClick();
+      setCommentary("1클릭 핀 얼굴 프리셋이 바로 적용되었습니다!");
+    });
+  });
+
+  if (shareCardBtn && ShareCard) {
+    shareCardBtn.addEventListener("click", async () => {
+      sound.playUiClick();
+      shareCardBtn.disabled = true;
+      shareCardBtn.textContent = "🎨 결과 카드 생성 중...";
+      const res = await ShareCard.shareOrDownloadResultCard(state);
+      if (res === "shared") {
+        shareCardBtn.textContent = "✅ 공유 완료!";
+      } else if (res === "downloaded") {
+        shareCardBtn.textContent = "✅ PNG 이미지 저장 완료!";
+      } else {
+        shareCardBtn.textContent = "📸 결과 카드 이미지 저장 / 공유";
+      }
+      setTimeout(() => {
+        shareCardBtn.disabled = false;
+        shareCardBtn.textContent = "📸 결과 카드 이미지 저장 / 공유";
+      }, 1800);
+    });
+  }
 
   faceTargetSelects.forEach((sel) => {
     sel.addEventListener("change", () => {
@@ -879,6 +1109,7 @@
   // Initial UI sync & kick-off
   syncSoundButton();
   syncOptionControls();
+  renderHallOfFame(topScoresCache);
   updateHud();
   requestAnimationFrame(loop);
 })();

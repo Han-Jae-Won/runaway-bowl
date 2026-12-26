@@ -10,6 +10,7 @@ const PinAI = require("../src/pinAi.js");
 const Physics = require("../src/physics.js");
 const Voices = require("../src/voices.js");
 const SoundEngine = require("../src/audio.js");
+const FacePresets = require("../src/facePresets.js");
 
 test("mapClientToCanvas accurately handles object-fit: contain pillarbox and letterbox", () => {
   // Wide container (pillarbox): logical 760x820 rendered inside 1200x820 -> renderW=760, offsetX=220
@@ -287,4 +288,47 @@ test("all real bowling alley MP3 samples exist under assets/sounds", () => {
     assert.ok(fs.existsSync(full), `Missing bowling sample: ${relPath}`);
     assert.ok(fs.statSync(full).size > 4000, `Bowling sample too small: ${relPath}`);
   });
+});
+
+test("golden king pin bonus and fever 2x multiplier apply accurately", () => {
+  const rack = Rules.createRack(1);
+  const kings = rack.filter((p) => p.isGoldenKing);
+  assert.equal(kings.length, 1, "Every rack must have exactly 1 Golden King Pin");
+
+  const kingNormal = Rules.calculatePinKnockPoints("normal", 1, 0, { isGoldenKing: true, feverActive: false });
+  assert.equal(kingNormal.total, 400); // 100 base + 300 king
+
+  const kingFever = Rules.calculatePinKnockPoints("normal", 1, 0, { isGoldenKing: true, feverActive: true });
+  assert.equal(kingFever.total, 800); // 400 * 2x fever
+});
+
+test("fever meter activates at 100 and achievements unlock only once", () => {
+  const state = Rules.createInitialState();
+  assert.equal(Rules.addFeverProgress(state, 60), false);
+  assert.equal(state.feverActive, false);
+  assert.equal(Rules.addFeverProgress(state, 45), true);
+  assert.equal(state.feverActive, true);
+
+  const first = Rules.unlockAchievement(state, "king_hunter");
+  assert.ok(first && first.title);
+  const duplicate = Rules.unlockAchievement(state, "king_hunter");
+  assert.equal(duplicate, null);
+});
+
+test("TOP 5 Hall of Fame sorts descending, caps at 5, and face presets include 1-click options", () => {
+  const map = new Map();
+  const mockStore = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+
+  [900, 3200, 1500, 2400, 1800, 4100].forEach((sc) => {
+    Storage.recordTopScore({ score: sc, rank: "A", pins: 20, strikes: 1 }, mockStore);
+  });
+  const top = Storage.loadTopScores(mockStore);
+  assert.equal(top.length, 5);
+  assert.deepEqual(top.map((t) => t.score), [4100, 3200, 2400, 1800, 1500]);
+
+  assert.ok(FacePresets.PRESET_LIST.length >= 5);
 });

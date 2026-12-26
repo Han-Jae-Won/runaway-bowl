@@ -134,6 +134,8 @@
     const pattern = RACK_PATTERNS[(Math.max(1, rackNum) - 1) % RACK_PATTERNS.length];
     const speedBoost = 1 + Math.min(0.32, (Math.max(1, rackNum) - 1) * 0.11);
     const reactWindowBoost = Math.min(0.12, (Math.max(1, rackNum) - 1) * 0.04);
+    // Pick 1 gleaming Golden King Pin per rack (center heavy/boss slot on rack 1, rotating on higher racks)
+    const kingSlotIdx = rackNum === 1 ? 4 : (rackNum * 3) % RACK_SLOTS.length;
 
     return RACK_SLOTS.map((slot, idx) => {
       const type = pattern[idx];
@@ -141,6 +143,7 @@
       return {
         id: idx,
         type,
+        isGoldenKing: idx === kingSlotIdx,
         homeX: slot.x,
         homeY: slot.y,
         x: slot.x,
@@ -217,17 +220,26 @@
       bestCombo: 0,
       nearMissCount: 0,
       shieldSaves: 0,
+      kingPinsKnocked: 0,
+
+      // Fever mode & live achievements
+      feverMeter: 0, // 0..100
+      feverActive: false,
+      feverThrowsLeft: 0,
+      unlockedAchievements: [],
 
       // User options
       speedPreset: options.speedPreset || "normal",
       ballSkin: options.ballSkin || "neonBlue",
       stressFreeMode: Boolean(options.stressFreeMode),
       pinFaceTarget: options.pinFaceTarget || "all",
+      pinFacePreset: options.pinFacePreset || "default",
       reducedMotion: Boolean(options.reducedMotion),
 
-      // Countdown state
+      // Countdown & mechanical pinsetter sweep state
       countdownStage: 0, // 3, 2, 1, 0 ("BOWL!")
       countdownTimer: 0,
+      pinsetterTimer: 0,
 
       // Per-throw trackers
       throwKnocked: 0,
@@ -255,10 +267,12 @@
       banner: null,
       time: 0,
 
-      // Entities
+      // Entities & visual FX
       ball: createBall(0),
       pins: createRack(1),
       particles: [],
+      confetti: [],
+      shockwaves: [],
       popups: [],
       trail: [],
 
@@ -278,21 +292,49 @@
     };
   }
 
-  function calculatePinKnockPoints(pinType, throwCombo, throwCurveUsed) {
+  function calculatePinKnockPoints(pinType, throwCombo, throwCurveUsed, opts = {}) {
+    const isGoldenKing = Boolean(opts.isGoldenKing);
+    const feverActive = Boolean(opts.feverActive);
+
     let pts = SCORING.BASE_PIN;
     const comboBonus = throwCombo > 1 ? (throwCombo - 1) * SCORING.COMBO_STEP : 0;
     const curveBonus = throwCurveUsed > SCORING.CURVE_THRESHOLD ? SCORING.CURVE_BONUS : 0;
     let typeBonus = 0;
     if (pinType === "heavy") typeBonus = SCORING.HEAVY_BONUS;
     else if (pinType === "sprinter") typeBonus = SCORING.SPRINTER_BONUS;
+    const kingBonus = isGoldenKing ? SCORING.KING_PIN_BONUS : 0;
 
-    pts += comboBonus + curveBonus + typeBonus;
+    pts += comboBonus + curveBonus + typeBonus + kingBonus;
+    const multiplier = feverActive ? SCORING.FEVER_MULTIPLIER : 1;
+    const total = pts * multiplier;
+
     return {
-      total: pts,
+      total,
       comboBonus,
       curveBonus,
       typeBonus,
+      kingBonus,
+      multiplier,
     };
+  }
+
+  function addFeverProgress(state, amount) {
+    if (state.feverActive) return false;
+    state.feverMeter = clamp(state.feverMeter + amount, 0, 100);
+    if (state.feverMeter >= 100) {
+      state.feverActive = true;
+      state.feverThrowsLeft = 2;
+      return true; // Newly activated!
+    }
+    return false;
+  }
+
+  function unlockAchievement(state, achievementId) {
+    const meta = Config.ACHIEVEMENTS[achievementId];
+    if (!meta) return null;
+    if (state.unlockedAchievements.includes(achievementId)) return null;
+    state.unlockedAchievements.push(achievementId);
+    return meta;
   }
 
   function evaluateRank(score, strikes) {
@@ -408,6 +450,8 @@
     createShieldPickup,
     createInitialState,
     calculatePinKnockPoints,
+    addFeverProgress,
+    unlockAchievement,
     evaluateRank,
     resolveThrowOutcome,
     computeBestProgress,

@@ -58,38 +58,89 @@
       state.bestCombo = state.throwCombo;
     }
 
-    const scoreBreakdown = calculatePinKnockPoints(pin.type, state.throwCombo, state.throwCurveUsed);
+    const scoreBreakdown = calculatePinKnockPoints(pin.type, state.throwCombo, state.throwCurveUsed, {
+      isGoldenKing: pin.isGoldenKing,
+      feverActive: state.feverActive,
+    });
     state.score += scoreBreakdown.total;
     if (state.score > state.bestScore) {
       state.bestScore = state.score;
       state.newBestAchieved = true;
     }
 
+    if (pin.isGoldenKing) {
+      state.kingPinsKnocked += 1;
+    }
+
+    // Charge Fever gauge & check live Fever activation!
+    let feverGain = SCORING.FEVER_PER_PIN;
+    if (scoreBreakdown.curveBonus > 0) feverGain += SCORING.FEVER_CURVE_EXTRA;
+    if (pin.isGoldenKing) feverGain += SCORING.FEVER_KING_EXTRA;
+    const feverJustActivated = Rules.addFeverProgress(state, feverGain);
+    if (feverJustActivated && callbacks.onFeverStart) {
+      callbacks.onFeverStart();
+    }
+
+    // Check live achievement unlocks
+    if (callbacks.onAchievement) {
+      if (scoreBreakdown.curveBonus > 0) {
+        const ach = Rules.unlockAchievement(state, "first_curve");
+        if (ach) callbacks.onAchievement(ach);
+      }
+      if (state.throwCombo >= 4) {
+        const ach = Rules.unlockAchievement(state, "chain_master");
+        if (ach) callbacks.onAchievement(ach);
+      }
+      if (pin.isGoldenKing) {
+        const ach = Rules.unlockAchievement(state, "king_hunter");
+        if (ach) callbacks.onAchievement(ach);
+      }
+      if (feverJustActivated) {
+        const ach = Rules.unlockAchievement(state, "fever_time");
+        if (ach) callbacks.onAchievement(ach);
+      }
+    }
+
     const intensity = clamp(impactSpeed / 1.4, 0.6, 1.35);
     if (callbacks.onPinHit) {
       callbacks.onPinHit(intensity, state.throwCombo, pin.type === "heavy", isChain);
     }
+    if (callbacks.onShockwave) {
+      callbacks.onShockwave(
+        pin.x,
+        pin.y,
+        pin.isGoldenKing ? "#ffd23f" : state.feverActive ? "#ff5678" : PIN_META[pin.type].bandColor,
+        pin.isGoldenKing ? 1.5 : isChain ? 0.85 : 1.15
+      );
+    }
+    if (pin.isGoldenKing && callbacks.onConfetti) {
+      callbacks.onConfetti(28);
+    }
     if (callbacks.onSpawnParticles) {
-      callbacks.onSpawnParticles(pin.x, pin.y, 0.05, pin.type === "heavy" ? 16 : 10, PIN_META[pin.type].bandColor, 0.75, 5);
+      callbacks.onSpawnParticles(pin.x, pin.y, 0.05, pin.type === "heavy" || pin.isGoldenKing ? 18 : 10, pin.isGoldenKing ? "#ffd23f" : PIN_META[pin.type].bandColor, 0.75, 5);
       callbacks.onSpawnParticles(pin.x, pin.y, 0.06, 6, "#ffffff", 0.55, 3.5);
     }
 
     const pts = scoreBreakdown.total;
+    const feverTag = state.feverActive ? " x2" : "";
     if (callbacks.onPopup && callbacks.onShake) {
-      if (fromHeavy) {
-        callbacks.onPopup(pin.x, pin.y, 0.1, `묵직 연쇄! +${pts}`, "#ff5678", 1.15);
+      if (pin.isGoldenKing) {
+        callbacks.onPopup(pin.x, pin.y, 0.14, `👑 킹핀 격파! +${pts}${feverTag}`, "#ffd23f", 1.28);
+        callbacks.onShake(10, 0.28);
+      } else if (fromHeavy) {
+        callbacks.onPopup(pin.x, pin.y, 0.1, `묵직 연쇄! +${pts}${feverTag}`, "#ff5678", 1.15);
         callbacks.onShake(9, 0.24);
       } else if (isChain && state.throwCombo >= 2) {
-        callbacks.onPopup(pin.x, pin.y, 0.1, `연쇄 x${state.throwCombo}! +${pts}`, "#38e8ff", 1.1);
+        callbacks.onPopup(pin.x, pin.y, 0.1, `연쇄 x${state.throwCombo}! +${pts}${feverTag}`, "#38e8ff", 1.1);
         callbacks.onShake(6.5, 0.18);
       } else if (pin.type === "sprinter") {
-        callbacks.onPopup(pin.x, pin.y, 0.1, `미니핀 캐치! +${pts}`, "#66f598", 1.1);
+        callbacks.onPopup(pin.x, pin.y, 0.1, `미니핀 캐치! +${pts}${feverTag}`, "#66f598", 1.1);
         callbacks.onShake(5.5, 0.16);
       } else if (scoreBreakdown.curveBonus > 0) {
-        callbacks.onPopup(pin.x, pin.y, 0.1, `커브 캐치! +${pts}`, "#ffd23f", 1.05);
+        callbacks.onPopup(pin.x, pin.y, 0.1, `커브 캐치! +${pts}${feverTag}`, "#ffd23f", 1.05);
         callbacks.onShake(5.5, 0.15);
       } else {
-        callbacks.onPopup(pin.x, pin.y, 0.08, `+${pts}`, "#ffffff", 0.95);
+        callbacks.onPopup(pin.x, pin.y, 0.08, `+${pts}${feverTag}`, "#ffffff", 0.95);
         callbacks.onShake(4.5, 0.14);
       }
     }
@@ -211,6 +262,11 @@
               state.newBestAchieved = true;
             }
             if (callbacks.onShieldBounce) callbacks.onShieldBounce();
+            if (callbacks.onAchievement) {
+              const ach = Rules.unlockAchievement(state, "shield_miracle");
+              if (ach) callbacks.onAchievement(ach);
+            }
+            if (callbacks.onShockwave) callbacks.onShockwave(ball.x, ball.y, "#38e8ff", 1.2);
             if (callbacks.onShake) callbacks.onShake(6, 0.18);
             if (callbacks.onPopup) callbacks.onPopup(ball.x, ball.y, 0.1, `🛡️ 가드 발동! +${SCORING.SHIELD_SAVE_BONUS}`, "#38e8ff", 1.18);
             if (callbacks.onSpawnParticles) callbacks.onSpawnParticles(ball.x, ball.y, 0.04, 18, "#38e8ff", 0.75, 5);

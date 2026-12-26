@@ -850,6 +850,201 @@ kbd {
   color: var(--text-muted);
 }
 
+.hero-start-btn {
+  margin-bottom: 4px;
+  font-size: 17px;
+  padding: 14px 20px;
+}
+
+.hero-note {
+  margin-top: 2px;
+  margin-bottom: 12px;
+}
+
+/* Achievement Toast Banner */
+.achievement-toast {
+  position: absolute;
+  top: 46px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: linear-gradient(135deg, rgba(16, 22, 46, 0.96), rgba(32, 22, 62, 0.96));
+  border: 2px solid var(--neon-amber);
+  border-radius: 14px;
+  padding: 8px 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 18px rgba(255, 190, 59, 0.35);
+  pointer-events: none;
+  animation: toastPop 0.28s ease-out;
+  max-width: calc(100% - 24px);
+}
+
+.achievement-toast[hidden] {
+  display: none;
+}
+
+@keyframes toastPop {
+  0% { opacity: 0; transform: translate(-50%, -14px) scale(0.92); }
+  100% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+.ach-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.ach-body {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
+.ach-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--neon-amber);
+  letter-spacing: 0.05em;
+}
+
+.ach-body strong {
+  font-size: 13.5px;
+  color: #ffffff;
+}
+
+.ach-desc {
+  font-size: 11px;
+  color: #cfe0ff;
+}
+
+/* 1-Click Face Preset Chips */
+.face-custom-box {
+  background: rgba(9, 13, 26, 0.58);
+  border: 1px solid rgba(255, 190, 59, 0.25);
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+
+.face-custom-box .face-custom-row {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin-bottom: 7px;
+}
+
+.preset-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.preset-chips.compact {
+  margin-top: 7px;
+}
+
+.preset-chip {
+  flex: 1 1 auto;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(25, 32, 58, 0.85);
+  color: #e6ecff;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.preset-chip.active {
+  border-color: var(--neon-amber);
+  background: rgba(255, 190, 59, 0.22);
+  color: #fff6cc;
+}
+
+/* Share PNG Result Card Button */
+.share-btn {
+  width: 100%;
+  border: 1px solid rgba(56, 232, 255, 0.45);
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  color: #0b1020;
+  background: linear-gradient(135deg, #38e8ff, #66f598);
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.share-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.result-ach-row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.result-ach-badge {
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe899;
+  background: rgba(255, 190, 59, 0.16);
+  border: 1px solid rgba(255, 190, 59, 0.4);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+/* Hall of Fame TOP 5 List */
+.hall-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hall-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.8px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(12, 16, 30, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.hall-rank-num {
+  font-weight: 900;
+  color: var(--neon-amber);
+  min-width: 22px;
+}
+
+.hall-score {
+  font-weight: 900;
+  color: var(--neon-cyan);
+}
+
+.hall-meta {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.hall-empty {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 8px 4px;
+}
+
 /* Result Modal */
 .rank-badge {
   width: 66px;
