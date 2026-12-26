@@ -266,11 +266,15 @@ test("cute pin hit voices contain exactly 100 unique Korean lines and shuffle wi
   const engine = new Voices.CuteVoiceEngine(null);
   const seen = new Set();
   let prev = -1;
+  const rootDir = path.resolve(__dirname, "..");
   for (let i = 0; i < 100; i++) {
     const entry = engine.pickRandomEntry();
     assert.notEqual(entry.index, prev);
     seen.add(entry.index);
     prev = entry.index;
+    const mp3Path = path.join(rootDir, Voices.getVoiceClipUrl(entry.index));
+    assert.ok(fs.existsSync(mp3Path), `Missing voice file: ${mp3Path}`);
+    assert.ok(fs.statSync(mp3Path).size > 1000, `Voice file too small: ${mp3Path}`);
   }
   assert.equal(seen.size, 100, "Shuffle bag should cover all 100 lines in one cycle");
 });

@@ -43,13 +43,13 @@
         this.wetGain = this.ctx.createGain();
         this.wetGain.gain.value = 0.44;
 
-        // Soft-clipping punch shaper for explosive bowling pin cracks (cuts clearly through phone speakers!)
+        // Soft-clipping punch shaper (gentle warmth, never harsh metallic buzz)
         this.impactShaper = this.ctx.createWaveShaper();
-        this.impactShaper.curve = this._createSoftClipCurve(2.6);
+        this.impactShaper.curve = this._createSoftClipCurve(1.65);
         this.impactShaper.oversample = "2x";
 
         this.impactGain = this.ctx.createGain();
-        this.impactGain.gain.value = 1.25;
+        this.impactGain.gain.value = 1.18;
 
         this.reverbNode = this.ctx.createConvolver();
         this.reverbNode.buffer = this._createAlleyImpulse(1.05);
@@ -397,139 +397,109 @@
       this.rollNodes = null;
     }
 
-    // Internal helper: synthesize one high-impact hard-rock maple pin wooden crash at time `t`
+    // Internal helper: synthesize one organic, non-robotic hard-rock maple pin wooden impact at time `t`
+    // Uses impulse-excited acoustic wood bandpass resonators (zero sustained electronic oscillator beeps!)
     _triggerMapleClack(t, volume, pitchJitter = 1.0, isHeavy = false, includeCoreThump = false) {
-      const heavyScale = isHeavy ? 0.72 : 1.0;
+      const heavyScale = isHeavy ? 0.78 : 1.0;
 
-      // 1. Explosive broadband whip-crack transient (cuts hard on both speakers & phones!)
       if (this.whiteNoiseBuffer) {
-        // High-snap Surlyn/maple crack (2.6-4.8 kHz)
+        // 1. Dry, organic hardwood strike impulse (4-14ms shaped wood click)
         const crackSrc = this.ctx.createBufferSource();
         crackSrc.buffer = this.whiteNoiseBuffer;
+        const offset = Math.random() * 1.2;
 
-        const crackBp = this.ctx.createBiquadFilter();
-        crackBp.type = "bandpass";
-        crackBp.frequency.setValueAtTime((isHeavy ? 1800 : 3000) * pitchJitter, t);
-        crackBp.Q.value = 1.2;
+        // Sharp Surlyn-coated maple surface snap (2.2-3.8 kHz)
+        const snapBp = this.ctx.createBiquadFilter();
+        snapBp.type = "bandpass";
+        snapBp.frequency.setValueAtTime((isHeavy ? 1750 : 2750) * pitchJitter, t);
+        snapBp.Q.value = 1.1;
 
-        const crackGain = this.ctx.createGain();
-        crackGain.gain.setValueAtTime(0.0001, t);
-        crackGain.gain.linearRampToValueAtTime(volume * 1.15, t + 0.0012);
-        crackGain.gain.exponentialRampToValueAtTime(0.001, t + 0.048);
+        const snapGain = this.ctx.createGain();
+        snapGain.gain.setValueAtTime(0.0001, t);
+        snapGain.gain.linearRampToValueAtTime(volume * 1.05, t + 0.0012);
+        snapGain.gain.exponentialRampToValueAtTime(0.001, t + 0.028);
 
-        crackSrc.connect(crackBp).connect(crackGain);
-        this._route(crackGain, 0.72, true);
-        crackSrc.start(t);
-        crackSrc.stop(t + 0.055);
+        crackSrc.connect(snapBp).connect(snapGain);
+        this._route(snapGain, 0.62, true);
+        crackSrc.start(t, offset, 0.04);
 
-        // Mid-wood crunch body burst (900-1700 Hz)
-        const crunchSrc = this.ctx.createBufferSource();
-        crunchSrc.buffer = this.whiteNoiseBuffer;
+        // 2. Three parallel acoustic maple-body resonant wood cavities driven ONLY by short noise impulse
+        // (physically rings like real struck hardwood, NEVER like a synthetic robot tone!)
+        const woodBands = [
+          { f: 680, q: 4.8, amp: 1.05, dur: 0.036 },
+          { f: 1240, q: 5.5, amp: 0.95, dur: 0.028 },
+          { f: 2150, q: 4.2, amp: 0.75, dur: 0.022 },
+        ];
 
-        const crunchBp = this.ctx.createBiquadFilter();
-        crunchBp.type = "bandpass";
-        crunchBp.frequency.setValueAtTime((isHeavy ? 820 : 1280) * pitchJitter, t);
-        crunchBp.Q.value = 1.4;
+        woodBands.forEach((b) => {
+          const wSrc = this.ctx.createBufferSource();
+          wSrc.buffer = this.whiteNoiseBuffer;
+          const wOffset = Math.random() * 1.4;
 
-        const crunchGain = this.ctx.createGain();
-        crunchGain.gain.setValueAtTime(0.0001, t);
-        crunchGain.gain.linearRampToValueAtTime(volume * 0.9, t + 0.002);
-        crunchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.068);
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(b.f * heavyScale * pitchJitter * (0.94 + Math.random() * 0.12), t);
+          bp.Q.value = b.q;
 
-        crunchSrc.connect(crunchBp).connect(crunchGain);
-        this._route(crunchGain, 0.65, true);
-        crunchSrc.start(t);
-        crunchSrc.stop(t + 0.075);
+          const wGain = this.ctx.createGain();
+          wGain.gain.setValueAtTime(0.0001, t);
+          wGain.gain.linearRampToValueAtTime(volume * b.amp, t + 0.0015);
+          wGain.gain.exponentialRampToValueAtTime(0.001, t + b.dur);
+
+          wSrc.connect(bp).connect(wGain);
+          this._route(wGain, 0.65, true);
+          wSrc.start(t, wOffset, b.dur + 0.015);
+        });
       }
 
-      // 2. Hardwood maple cylinder modal resonances (loud, crisp inharmonic wood partials!)
-      const modes = [
-        { f: 790, amp: 0.42, decay: 0.11 },
-        { f: 1295, amp: 0.38, decay: 0.092 },
-        { f: 1960, amp: 0.32, decay: 0.074 },
-        { f: 2880, amp: 0.24, decay: 0.054 },
-        { f: 4250, amp: 0.16, decay: 0.038 },
-      ];
-
-      modes.forEach((m, idx) => {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = idx < 2 ? "triangle" : "sine";
-        const freq = m.f * heavyScale * pitchJitter * (0.96 + Math.random() * 0.08);
-        osc.frequency.setValueAtTime(freq, t);
-        osc.frequency.exponentialRampToValueAtTime(freq * 0.94, t + m.decay);
-
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.linearRampToValueAtTime(volume * m.amp, t + 0.0014);
-        gain.gain.exponentialRampToValueAtTime(0.0008, t + m.decay);
-
-        osc.connect(gain);
-        this._route(gain, 0.75, true);
-        osc.start(t);
-        osc.stop(t + m.decay + 0.012);
-      });
-
-      // 3. Heavy 15lb bowling ball chest-slam impact (sub + punchy mid-bass so phones feel it too!)
+      // 3. Heavy 15lb bowling ball chest-slam impact (clean damped low-mid thud, zero buzz)
       if (includeCoreThump) {
-        // Punchy upper-bass slam (240Hz -> 88Hz, audible on mobile speakers!)
         const punch = this.ctx.createOscillator();
         const punchGain = this.ctx.createGain();
-        punch.type = "triangle";
-        punch.frequency.setValueAtTime(isHeavy ? 185 : 245, t);
-        punch.frequency.exponentialRampToValueAtTime(84, t + 0.085);
-        punchGain.gain.setValueAtTime(volume * 0.78, t);
-        punchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+        punch.type = "sine";
+        punch.frequency.setValueAtTime(isHeavy ? 155 : 205, t);
+        punch.frequency.exponentialRampToValueAtTime(64, t + 0.062);
+        punchGain.gain.setValueAtTime(volume * 0.72, t);
+        punchGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
         punch.connect(punchGain);
-        this._route(punchGain, 0.55, true);
+        this._route(punchGain, 0.48, false);
         punch.start(t);
-        punch.stop(t + 0.12);
-
-        // Deep sub-bass boom (120Hz -> 44Hz)
-        const sub = this.ctx.createOscillator();
-        const subGain = this.ctx.createGain();
-        sub.type = "sine";
-        sub.frequency.setValueAtTime(isHeavy ? 105 : 132, t);
-        sub.frequency.exponentialRampToValueAtTime(44, t + 0.12);
-        subGain.gain.setValueAtTime(volume * 0.72, t);
-        subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-        sub.connect(subGain);
-        this._route(subGain, 0.45, true);
-        sub.start(t);
-        sub.stop(t + 0.16);
+        punch.stop(t + 0.085);
       }
     }
 
-    // Explosive bowling pin strike/crash sound with dramatic wooden scatter cascade
+    // Explosive, organic bowling pin strike/crash sound with realistic wooden scatter clatter
     playPinHit(intensity = 1, combo = 1, isHeavy = false, isChain = false) {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
-      const comboBoost = Math.min(1.38, 1 + (combo - 1) * 0.07);
-      const vol = Math.min(1.55, Math.max(0.75, intensity * 1.18)) * comboBoost;
-      const baseJitter = 0.92 + Math.random() * 0.16;
+      const comboBoost = Math.min(1.28, 1 + (combo - 1) * 0.05);
+      const vol = Math.min(1.45, Math.max(0.75, intensity * 1.12)) * comboBoost;
+      const baseJitter = 0.9 + Math.random() * 0.2;
 
       // Primary explosive maple impact crash + ball slam
       this._triggerMapleClack(now, vol, baseJitter, isHeavy, !isChain || combo <= 2);
 
-      // Rich bowling-pin scatter explosion: staggered loud clacks echoing down the pin deck
-      const scatterCount = isChain ? 2 : Math.min(5, 2 + Math.floor(intensity * 2.2));
+      // Organic bowling-pin wood scatter clatter (irregular natural timings like real falling pins)
+      const scatterCount = isChain ? 1 : Math.min(4, 2 + Math.floor(intensity * 1.8));
+      let accDelay = 0;
       for (let i = 0; i < scatterCount; i++) {
-        const delay = 0.015 + i * 0.021 + Math.random() * 0.018;
-        const subVol = vol * (0.68 - i * 0.1);
-        const jitter = 0.85 + Math.random() * 0.32;
+        accDelay += 0.018 + Math.random() * 0.032;
+        const subVol = vol * (0.64 - i * 0.12);
+        const jitter = 0.82 + Math.random() * 0.36;
         if (subVol > 0.12) {
-          this._triggerMapleClack(now + delay, subVol, jitter, isHeavy && i === 0, false);
+          this._triggerMapleClack(now + accDelay, subVol, jitter, isHeavy && i === 0, false);
         }
       }
     }
 
-    // Crisp wooden deck bounce clack when a knocked pin slaps the maple lane floor
+    // Crisp organic wooden deck bounce clack when a knocked pin slaps the maple lane floor
     playPinBounce(intensity = 0.5, isHeavy = false) {
       if (!this._ready()) return;
       const now = this.ctx.currentTime;
-      if (now - this.lastBounceTime < 0.016) return;
+      if (now - this.lastBounceTime < 0.028) return;
       this.lastBounceTime = now;
-      const vol = Math.min(0.85, Math.max(0.24, intensity * 0.76));
-      const jitter = 0.85 + Math.random() * 0.3;
+      const vol = Math.min(0.68, Math.max(0.2, intensity * 0.58));
+      const jitter = 0.84 + Math.random() * 0.32;
       this._triggerMapleClack(now, vol, jitter, isHeavy, false);
     }
 

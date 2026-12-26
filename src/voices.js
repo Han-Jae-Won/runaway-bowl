@@ -1,4 +1,4 @@
-// 100 cute Korean bowling pin hit voice lines & Web Speech / Formant voice engine
+// 100 cute natural Korean neural voice MP3 clips (assets/voices/v00.mp3 .. v99.mp3)
 (function (root, factory) {
   const exported = factory();
   if (typeof module !== "undefined" && module.exports) {
@@ -110,38 +110,38 @@
     "완벽하게 당했네!",
   ];
 
+  function getVoiceClipUrl(index) {
+    const padded = String(index).padStart(2, "0");
+    return `assets/voices/v${padded}.mp3`;
+  }
+
   class CuteVoiceEngine {
     constructor(audioEngine) {
       this.audio = audioEngine || null;
       this.enabled = true;
-      this.koVoice = null;
       this.lastSpokenAt = 0;
-      this.minIntervalMs = 520;
+      this.minIntervalMs = 560;
       this.bag = [];
       this.lastIndex = -1;
-      this._initVoices();
+      this.bufferCache = new Map();
+      this.pendingFetches = new Map();
+      this.activeSource = null;
+      this.activeHtmlAudio = null;
+      this._refillBag();
     }
 
-    _initVoices() {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      const pickKoreanVoice = () => {
-        try {
-          const voices = window.speechSynthesis.getVoices() || [];
-          const koVoices = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith("ko"));
-          if (koVoices.length > 0) {
-            // Prefer brighter/female Korean voices when available for cuter tone
-            const preferred =
-              koVoices.find((v) => /heami|sunhi|yuna|sora|female|google|kr/i.test(v.name)) || koVoices[0];
-            this.koVoice = preferred;
-          }
-        } catch (_) {}
-      };
-
-      pickKoreanVoice();
-      if (window.speechSynthesis.addEventListener) {
-        window.speechSynthesis.addEventListener("voiceschanged", pickKoreanVoice);
-      } else {
-        window.speechSynthesis.onvoiceschanged = pickKoreanVoice;
+    _refillBag(rng = Math.random) {
+      this.bag = Array.from({ length: PIN_VOICE_LINES.length }, (_, i) => i);
+      for (let i = this.bag.length - 1; i > 0; i--) {
+        const j = Math.floor(rng() * (i + 1));
+        const tmp = this.bag[i];
+        this.bag[i] = this.bag[j];
+        this.bag[j] = tmp;
+      }
+      if (this.bag[this.bag.length - 1] === this.lastIndex && this.bag.length > 1) {
+        const tmp = this.bag[0];
+        this.bag[0] = this.bag[this.bag.length - 1];
+        this.bag[this.bag.length - 1] = tmp;
       }
     }
 
@@ -152,86 +152,152 @@
       }
     }
 
-    // Call on user gesture to warm up mobile speech synthesis permissions cleanly
     unlock() {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      try {
-        if (window.speechSynthesis.paused) {
-          window.speechSynthesis.resume();
-        }
-      } catch (_) {}
+      if (this.audio && this.audio.init) {
+        this.audio.init();
+      }
+      this.preloadUpcoming(4);
     }
 
     stop() {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      try {
-        window.speechSynthesis.cancel();
-      } catch (_) {}
+      if (this.activeSource) {
+        try {
+          this.activeSource.stop();
+        } catch (_) {}
+        this.activeSource = null;
+      }
+      if (this.activeHtmlAudio) {
+        try {
+          this.activeHtmlAudio.pause();
+          this.activeHtmlAudio.currentTime = 0;
+        } catch (_) {}
+        this.activeHtmlAudio = null;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        try {
+          window.speechSynthesis.cancel();
+        } catch (_) {}
+      }
     }
 
-    // Draw a random voice line index from 0..99 using a Fisher-Yates shuffle bag (no rapid repeats)
     pickRandomEntry(rng = Math.random) {
       if (this.bag.length === 0) {
-        this.bag = Array.from({ length: PIN_VOICE_LINES.length }, (_, i) => i);
-        for (let i = this.bag.length - 1; i > 0; i--) {
-          const j = Math.floor(rng() * (i + 1));
-          const tmp = this.bag[i];
-          this.bag[i] = this.bag[j];
-          this.bag[j] = tmp;
-        }
-        // Prevent consecutive repeat across bag refill boundary
-        if (this.bag[this.bag.length - 1] === this.lastIndex && this.bag.length > 1) {
-          const tmp = this.bag[0];
-          this.bag[0] = this.bag[this.bag.length - 1];
-          this.bag[this.bag.length - 1] = tmp;
-        }
+        this._refillBag(rng);
       }
       const index = this.bag.pop();
       this.lastIndex = index;
       return {
         index,
         text: PIN_VOICE_LINES[index],
+        url: getVoiceClipUrl(index),
       };
     }
 
-    // Synthesize a cute cartoon formant chirp fallback if Web Speech API is unavailable
-    _playCuteFormantFallback(seedIndex) {
-      if (!this.audio || !this.audio._ready || !this.audio._ready()) return;
-      const ctx = this.audio.ctx;
-      const now = ctx.currentTime;
+    _loadBuffer(index) {
+      if (typeof fetch === "undefined" || !this.audio || !this.audio.ctx) {
+        return Promise.resolve(null);
+      }
+      if (this.bufferCache.has(index)) {
+        return Promise.resolve(this.bufferCache.get(index));
+      }
+      if (this.pendingFetches.has(index)) {
+        return this.pendingFetches.get(index);
+      }
 
-      // Deterministic cute vowel/pitch contour per index 0..99
-      const basePitch = 520 + (seedIndex % 10) * 32;
-      const rise = ((seedIndex >> 2) % 5) * 65 + 140;
-      const drop = ((seedIndex >> 3) % 4) * 55 + 90;
-      const dur = 0.14 + (seedIndex % 4) * 0.03;
+      const url = getVoiceClipUrl(index);
+      const promise = fetch(url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.arrayBuffer();
+        })
+        .then((arr) => this.audio.ctx.decodeAudioData(arr))
+        .then((decoded) => {
+          this.bufferCache.set(index, decoded);
+          this.pendingFetches.delete(index);
+          return decoded;
+        })
+        .catch(() => {
+          this.pendingFetches.delete(index);
+          return null;
+        });
 
-      const osc = ctx.createOscillator();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(basePitch, now);
-      osc.frequency.exponentialRampToValueAtTime(basePitch + rise, now + dur * 0.42);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(360, basePitch - drop), now + dur);
-
-      // Cute nasal/chipmunk formant bandpass
-      const formant = ctx.createBiquadFilter();
-      formant.type = "bandpass";
-      formant.frequency.setValueAtTime(1450 + (seedIndex % 7) * 140, now);
-      formant.Q.value = 2.4;
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.22, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-      osc.connect(formant).connect(gain);
-      this.audio._route(gain, 0.25);
-      osc.start(now);
-      osc.stop(now + dur + 0.02);
+      this.pendingFetches.set(index, promise);
+      return promise;
     }
 
-    // Speak a cute voice line on pin impact; returns the chosen text so the pin can also display it!
+    preloadUpcoming(count = 3) {
+      if (typeof fetch === "undefined" || !this.audio || !this.audio.ctx) return;
+      const len = this.bag.length;
+      for (let i = 0; i < Math.min(count, len); i++) {
+        const idx = this.bag[len - 1 - i];
+        this._loadBuffer(idx);
+      }
+    }
+
+    _playDecodedBuffer(buffer, pinType) {
+      if (!this.enabled || !this.audio || !this.audio._ready || !this.audio._ready()) return;
+      this.stop();
+      const ctx = this.audio.ctx;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+
+      // Subtle natural pitch/speed character per pin type (keeps human voice 100% natural!)
+      if (pinType === "heavy") {
+        src.playbackRate.value = 0.94;
+      } else if (pinType === "sprinter") {
+        src.playbackRate.value = 1.07;
+      } else {
+        src.playbackRate.value = 1.0 + (Math.random() - 0.5) * 0.05;
+      }
+
+      const gain = ctx.createGain();
+      gain.gain.value = 1.05;
+
+      src.connect(gain);
+      this.audio._route(gain, 0.16, false);
+      src.onended = () => {
+        if (this.activeSource === src) this.activeSource = null;
+      };
+      this.activeSource = src;
+      src.start();
+    }
+
+    _playHtmlAudioFallback(url, text) {
+      if (typeof Audio === "undefined") return;
+      try {
+        this.stop();
+        const el = new Audio(url);
+        el.volume = 0.95;
+        this.activeHtmlAudio = el;
+        el.play().catch(() => {
+          this._playNaturalTtsFallback(text);
+        });
+      } catch (_) {
+        this._playNaturalTtsFallback(text);
+      }
+    }
+
+    _playNaturalTtsFallback(text) {
+      if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+        return;
+      }
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "ko-KR";
+        // Natural pitch & rate if fallback is ever needed (never distorted chipmunk!)
+        utter.pitch = 1.15;
+        utter.rate = 1.08;
+        utter.volume = 0.9;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
     speakHit(pinType = "normal") {
       const entry = this.pickRandomEntry();
+      // Preload next few upcoming clips in background so future hits have 0ms delay
+      this.preloadUpcoming(3);
+
       if (!this.enabled) return entry.text;
 
       const nowMs = Date.now();
@@ -240,48 +306,33 @@
       }
       this.lastSpokenAt = nowMs;
 
-      if (typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-        try {
-          // Clear any lingering utterance so voice fires crisply right on pin hit
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(entry.text);
-          utter.lang = "ko-KR";
-          if (this.koVoice) {
-            utter.voice = this.koVoice;
-          }
-
-          // Cute high-pitched playful tone (heavy pin slightly deeper-cute, sprinter extra squeaky!)
-          if (pinType === "heavy") {
-            utter.pitch = 1.32 + Math.random() * 0.22;
-            utter.rate = 1.08 + Math.random() * 0.14;
-          } else if (pinType === "sprinter") {
-            utter.pitch = 1.75 + Math.random() * 0.22;
-            utter.rate = 1.3 + Math.random() * 0.16;
-          } else {
-            utter.pitch = 1.55 + Math.random() * 0.35;
-            utter.rate = 1.18 + Math.random() * 0.2;
-          }
-          utter.volume = 0.95;
-
-          utter.onerror = () => {
-            this._playCuteFormantFallback(entry.index);
-          };
-
-          window.speechSynthesis.speak(utter);
-          return entry.text;
-        } catch (_) {
-          this._playCuteFormantFallback(entry.index);
-          return entry.text;
-        }
+      // Fast path: already decoded in Web Audio cache -> instant, zero-latency natural voice!
+      const cached = this.bufferCache.get(entry.index);
+      if (cached) {
+        this._playDecodedBuffer(cached, pinType);
+        return entry.text;
       }
 
-      this._playCuteFormantFallback(entry.index);
+      // Async decode & play, or HTMLAudio fallback if running via file://
+      if (this.audio && this.audio.ctx && typeof fetch !== "undefined") {
+        this._loadBuffer(entry.index).then((decoded) => {
+          if (decoded && this.enabled) {
+            this._playDecodedBuffer(decoded, pinType);
+          } else if (this.enabled) {
+            this._playHtmlAudioFallback(entry.url, entry.text);
+          }
+        });
+      } else {
+        this._playHtmlAudioFallback(entry.url, entry.text);
+      }
+
       return entry.text;
     }
   }
 
   return {
     PIN_VOICE_LINES,
+    getVoiceClipUrl,
     CuteVoiceEngine,
   };
 });
