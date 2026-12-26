@@ -8,6 +8,7 @@ const Storage = require("../src/storage.js");
 const Rules = require("../src/rules.js");
 const PinAI = require("../src/pinAi.js");
 const Physics = require("../src/physics.js");
+const Voices = require("../src/voices.js");
 
 test("mapClientToCanvas accurately handles object-fit: contain pillarbox and letterbox", () => {
   // Wide container (pillarbox): logical 760x820 rendered inside 1200x820 -> renderW=760, offsetX=220
@@ -254,4 +255,22 @@ test("index.html contains all script files and DOM element IDs referenced by src
   assert.ok(scripts.length >= 8, "Expected modular scripts in index.html");
   const missingScripts = scripts.filter((src) => !fs.existsSync(path.join(rootDir, src)));
   assert.deepEqual(missingScripts, [], `Missing script files: ${missingScripts.join(", ")}`);
+});
+
+test("cute pin hit voices contain exactly 100 unique Korean lines and shuffle without immediate repeats", () => {
+  assert.equal(Voices.PIN_VOICE_LINES.length, 100);
+  const unique = new Set(Voices.PIN_VOICE_LINES.map((s) => s.trim()).filter(Boolean));
+  assert.equal(unique.size, 100, "All 100 voice lines must be unique and non-empty");
+  assert.ok(Voices.PIN_VOICE_LINES.includes("아파!"));
+
+  const engine = new Voices.CuteVoiceEngine(null);
+  const seen = new Set();
+  let prev = -1;
+  for (let i = 0; i < 100; i++) {
+    const entry = engine.pickRandomEntry();
+    assert.notEqual(entry.index, prev);
+    seen.add(entry.index);
+    prev = entry.index;
+  }
+  assert.equal(seen.size, 100, "Shuffle bag should cover all 100 lines in one cycle");
 });

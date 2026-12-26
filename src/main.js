@@ -64,6 +64,8 @@
   const reducedMotionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
   const sound = new window.SoundEngine(saved.soundEnabled);
+  const voiceEngine = new window.RunawayVoices.CuteVoiceEngine(sound);
+  voiceEngine.setEnabled(saved.soundEnabled);
   const renderer = new Renderer(canvas);
   const state = Rules.createInitialState({
     bestScore: saved.bestScore,
@@ -316,6 +318,7 @@
     state.paused = paused;
     if (paused) {
       sound.stopRollLoop();
+      voiceEngine.stop();
       pauseOverlayEl.classList.add("active");
     } else {
       pauseOverlayEl.classList.remove("active");
@@ -344,6 +347,8 @@
     clearPendingTimer();
     sound.init();
     sound.stopRollLoop();
+    voiceEngine.unlock();
+    voiceEngine.stop();
     sound.playUiClick();
 
     state.paused = false;
@@ -487,6 +492,7 @@
   function beginCharge() {
     if (state.phase !== "AIMING" || state.paused) return;
     sound.init();
+    voiceEngine.unlock();
     state.phase = "CHARGING";
     state.chargeVal = PHYSICS.CHARGE_MIN;
     state.chargeDir = 1;
@@ -586,6 +592,7 @@
   const simCallbacks = {
     onPinPanic: (type) => sound.playPinPanic(type),
     onPinHit: (intensity, combo, isHeavy, isChain) => sound.playPinHit(intensity, combo, isHeavy, isChain),
+    onPinVoice: (pinType) => voiceEngine.speakHit(pinType),
     onPinBounce: (intensity, isHeavy) => sound.playPinBounce(intensity, isHeavy),
     onHeavyBump: () => sound.playHeavyBump(),
     onGutter: () => {
@@ -760,6 +767,7 @@
     },
     onInterrupt: (reason) => {
       sound.stopRollLoop();
+      voiceEngine.stop();
       if ((reason === "blur" || reason === "hidden") && state.phase !== "TITLE" && state.phase !== "GAMEOVER") {
         setPaused(true);
       }
@@ -777,9 +785,13 @@
 
   soundBtn.addEventListener("click", () => {
     const on = sound.toggle();
+    voiceEngine.setEnabled(on);
     Storage.saveSoundEnabled(on);
     syncSoundButton();
-    if (on) sound.playUiClick();
+    if (on) {
+      voiceEngine.unlock();
+      sound.playUiClick();
+    }
   });
 
   // Speed preset buttons

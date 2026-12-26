@@ -47,8 +47,9 @@
     pin.telegraphDir = 0;
     pin.telegraphTimer = 0;
     pin.isWreckingBall = pin.type === "heavy";
-    pin.speech = pick(["으아악!", "당했다!", "꽥!", "살려줘!"]);
-    pin.speechTimer = 0.65;
+    const spokenLine = callbacks.onPinVoice ? callbacks.onPinVoice(pin.type) : "";
+    pin.speech = spokenLine || pick(["아파!", "아야!", "으아악!", "살려줘!"]);
+    pin.speechTimer = 0.95;
 
     state.throwKnocked += 1;
     state.throwCombo += 1;
