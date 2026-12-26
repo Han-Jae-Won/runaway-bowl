@@ -448,7 +448,7 @@
     // Draw custom uploaded person photo cleanly clipped inside the bowling pin's head
     _drawPinFacePhoto(ctx, w, h, s, isKnocked) {
       const headCenterY = -h * 0.855;
-      const headRadius = Math.max(w * 0.44, h * 0.165);
+      const headRadius = Math.max(w * 0.48, h * 0.18);
 
       ctx.save();
       ctx.beginPath();
@@ -557,7 +557,7 @@
 
       const faceY = -h * 0.82;
       const eyeSpan = w * 0.19;
-      const eyeR = (pin.type === "coward" || pin.type === "sprinter" ? 3.4 : 2.9) * s;
+      const eyeR = (pin.type === "coward" || pin.type === "sprinter" ? 4.2 : 3.6) * s;
 
       const lookDx = state.ball ? clamp((state.ball.x - pin.x) * 2.2, -1, 1) * 1.3 * s : 0;
       const lookDy = state.ball ? clamp((pin.y - state.ball.y) * 1.5, -1, 1) * 1.0 * s : 0;
@@ -646,7 +646,7 @@
       const s = pos.scale;
 
       const h = meta.heightPx * s;
-      const w = 25 * s * meta.widthScale;
+      const w = 34 * s * meta.widthScale;
 
       // Dodge direction telegraph indicator (LoL warning arrow right before coward/sprinter jumps!)
       if (pin.state !== "knocked" && pin.telegraphTimer > 0 && pin.telegraphDir !== 0) {
@@ -1156,6 +1156,250 @@
       ctx.restore();
     }
 
+    // Adorable sideline mascot characters cheering beside both sides of the bowling lane!
+    drawCheeringMascots(state) {
+      const ctx = this.ctx;
+      const mascots = [
+        { side: -1, y: 0.82, kind: "chick", body: "#ffe066", ear: "#ffbe3b", pom: "#ff5678", phase: 0.0, cheer: "화이팅!" },
+        { side: -1, y: 0.56, kind: "bunny", body: "#ffffff", ear: "#ffb3c6", pom: "#38e8ff", phase: 1.4, cheer: "가자!!" },
+        { side: -1, y: 0.3, kind: "cat", body: "#ffd6a5", ear: "#ff9f68", pom: "#ffd23f", phase: 2.8, cheer: "멋져!" },
+        { side: 1, y: 0.82, kind: "panda", body: "#ffffff", ear: "#25293e", pom: "#66f598", phase: 0.7, cheer: "최고야!" },
+        { side: 1, y: 0.56, kind: "puppy", body: "#f7e1c3", ear: "#a97142", pom: "#ff6b8b", phase: 2.1, cheer: "스트라이크!" },
+        { side: 1, y: 0.3, kind: "bear", body: "#e0a96d", ear: "#b57c43", pom: "#38e8ff", phase: 3.5, cheer: "응원해!" },
+      ];
+
+      const isCelebrating =
+        state.throwKnocked >= 3 ||
+        (state.banner && (state.banner.text.includes("STRIKE") || state.banner.text.includes("CLEAR")));
+      const isSympathetic = state.hadGutter || (state.banner && state.banner.text.includes("MISS"));
+      const isCharging = state.phase === "CHARGING";
+      const isRolling = state.phase === "ROLLING";
+
+      mascots.forEach((m, idx) => {
+        const edgePt = project(m.side * CANVAS.GUTTER_OUTER, m.y, 0);
+        const cx = clamp(edgePt.x + m.side * (36 * edgePt.scale + 16), 28, W - 28);
+        const cy = edgePt.y;
+        const s = clamp(edgePt.scale * 1.05, 0.78, 1.05);
+
+        const tempo = isCelebrating ? 13 : isCharging ? 10 : isRolling ? 8.5 : 4.2;
+        const rawHop = state.reducedMotion ? 0 : Math.abs(Math.sin(state.time * tempo + m.phase));
+        const jumpPx = rawHop * (isCelebrating ? 18 : isCharging ? 10 : isSympathetic ? 2 : 5) * s;
+        const sway = state.reducedMotion ? 0 : Math.sin(state.time * tempo * 0.7 + m.phase) * (isCelebrating ? 0.16 : 0.08);
+        const pomWave = state.reducedMotion ? 0 : Math.sin(state.time * (tempo * 1.4) + m.phase);
+
+        ctx.save();
+
+        // Cozy sideline floor cushion shadow
+        ctx.fillStyle = "rgba(7, 10, 22, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + 5 * s, 21 * s, 8 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(cx, cy - jumpPx);
+        ctx.rotate(sway);
+
+        const r = 17 * s;
+
+        // Cute round chibi torso
+        ctx.fillStyle = m.body;
+        ctx.strokeStyle = "#1a2038";
+        ctx.lineWidth = Math.max(1.5, 2 * s);
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.35, r * 0.85, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Cheerleader outfit scarf/stripe
+        ctx.fillStyle = m.pom;
+        ctx.beginPath();
+        ctx.roundRect(-r * 0.65, -r * 0.58, r * 1.3, r * 0.34, 4 * s);
+        ctx.fill();
+
+        // Cute ears behind head
+        const headY = -r * 1.38;
+        if (m.kind === "bunny") {
+          [-0.45, 0.45].forEach((dir) => {
+            ctx.fillStyle = m.body;
+            ctx.beginPath();
+            ctx.ellipse(dir * r, headY - r * 0.95, r * 0.28, r * 0.68, dir * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = m.ear;
+            ctx.beginPath();
+            ctx.ellipse(dir * r, headY - r * 0.92, r * 0.14, r * 0.42, dir * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        } else if (m.kind === "cat") {
+          [-1, 1].forEach((dir) => {
+            ctx.fillStyle = m.body;
+            ctx.beginPath();
+            ctx.moveTo(dir * r * 0.25, headY - r * 0.75);
+            ctx.lineTo(dir * r * 0.88, headY - r * 1.25);
+            ctx.lineTo(dir * r * 0.85, headY - r * 0.35);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          });
+        } else if (m.kind === "puppy") {
+          [-1, 1].forEach((dir) => {
+            ctx.fillStyle = m.ear;
+            ctx.beginPath();
+            ctx.ellipse(dir * r * 0.92, headY + r * 0.05, r * 0.32, r * 0.56, dir * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+        } else if (m.kind === "panda" || m.kind === "bear") {
+          [-1, 1].forEach((dir) => {
+            ctx.fillStyle = m.ear;
+            ctx.beginPath();
+            ctx.arc(dir * r * 0.72, headY - r * 0.72, r * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+        } else if (m.kind === "chick") {
+          // Cute little head tuft feather
+          ctx.fillStyle = m.ear;
+          ctx.beginPath();
+          ctx.ellipse(0, headY - r * 1.05, r * 0.18, r * 0.32, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Chibi head
+        ctx.fillStyle = m.body;
+        ctx.beginPath();
+        ctx.arc(0, headY, r * 0.96, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Panda eye patches
+        if (m.kind === "panda") {
+          ctx.fillStyle = "#25293e";
+          ctx.beginPath();
+          ctx.ellipse(-r * 0.34, headY - r * 0.04, r * 0.26, r * 0.2, -0.25, 0, Math.PI * 2);
+          ctx.ellipse(r * 0.34, headY - r * 0.04, r * 0.26, r * 0.2, 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Eyes (happy ^ ^ when celebrating, sparkling dots normally, worried when gutter)
+        if (isCelebrating) {
+          ctx.strokeStyle = m.kind === "panda" ? "#ffffff" : "#181d33";
+          ctx.lineWidth = Math.max(1.6, 2.2 * s);
+          [-r * 0.34, r * 0.34].forEach((ex) => {
+            ctx.beginPath();
+            ctx.arc(ex, headY + r * 0.04, r * 0.18, Math.PI * 1.15, Math.PI * 1.85);
+            ctx.stroke();
+          });
+        } else {
+          const lookX = -m.side * 1.5 * s;
+          [-r * 0.34, r * 0.34].forEach((ex) => {
+            ctx.fillStyle = m.kind === "panda" ? "#ffffff" : "#181d33";
+            ctx.beginPath();
+            ctx.arc(ex + lookX, headY - r * 0.04, r * 0.13, 0, Math.PI * 2);
+            ctx.fill();
+            // Cute eye sparkle
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ex + lookX - r * 0.04, headY - r * 0.09, r * 0.05, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        // Rosy blush cheeks
+        ctx.fillStyle = "rgba(255, 118, 150, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.56, headY + r * 0.22, r * 0.2, r * 0.12, 0, 0, Math.PI * 2);
+        ctx.ellipse(r * 0.56, headY + r * 0.22, r * 0.2, r * 0.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Beak or cute smile
+        if (m.kind === "chick") {
+          ctx.fillStyle = "#ff922b";
+          ctx.beginPath();
+          ctx.moveTo(-r * 0.18, headY + r * 0.12);
+          ctx.lineTo(r * 0.18, headY + r * 0.12);
+          ctx.lineTo(0, headY + r * 0.36);
+          ctx.closePath();
+          ctx.fill();
+        } else if (isCelebrating) {
+          ctx.fillStyle = "#ff5678";
+          ctx.beginPath();
+          ctx.arc(0, headY + r * 0.22, r * 0.22, 0, Math.PI);
+          ctx.fill();
+        } else if (isSympathetic) {
+          ctx.strokeStyle = "#181d33";
+          ctx.lineWidth = 1.5 * s;
+          ctx.beginPath();
+          ctx.arc(0, headY + r * 0.36, r * 0.16, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "#181d33";
+          ctx.lineWidth = 1.6 * s;
+          ctx.beginPath();
+          ctx.arc(0, headY + r * 0.2, r * 0.18, 0.15, Math.PI - 0.15);
+          ctx.stroke();
+        }
+
+        // Waving fluffy cheerleader pom-poms!
+        const armLift = isCelebrating ? -r * 1.55 : isCharging ? -r * 1.25 : -r * 0.72;
+        [-1, 1].forEach((dir) => {
+          const px = dir * r * 1.08;
+          const py = armLift + dir * pomWave * (isCelebrating ? 7 : 4.5) * s;
+
+          // Little arm
+          ctx.strokeStyle = "#1a2038";
+          ctx.lineWidth = Math.max(2, 2.6 * s);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(dir * r * 0.62, -r * 0.45);
+          ctx.lineTo(px, py);
+          ctx.stroke();
+
+          // Fluffy pom-pom cluster
+          ctx.fillStyle = m.pom;
+          const pr = r * (isCelebrating ? 0.52 : 0.42);
+          ctx.beginPath();
+          ctx.arc(px, py, pr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+          ctx.beginPath();
+          ctx.arc(px - pr * 0.28, py - pr * 0.28, pr * 0.32, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Celebration floating heart/star + cheer bubble on front/active mascots!
+        const showCheerBubble =
+          (isCelebrating && (idx === 0 || idx === 3)) ||
+          (isSympathetic && idx === 1) ||
+          (isCharging && idx === 4) ||
+          (!isCelebrating && !isSympathetic && state.phase === "AIMING" && Math.floor(state.time * 0.6) % 6 === idx);
+
+        if (showCheerBubble) {
+          const label = isCelebrating ? (idx === 0 ? "대박!!" : "최고야!!") : isSympathetic ? "힘내!!" : isCharging ? "가자!!" : m.cheer;
+          const bx = -m.side * 6 * s;
+          const by = headY - r * 1.65;
+          ctx.font = `800 ${Math.round(11 * s)}px Pretendard, 'Malgun Gothic', sans-serif`;
+          const tw = ctx.measureText(label).width;
+          const bw = tw + 12;
+          const bh = 20;
+
+          ctx.fillStyle = isCelebrating ? "#ffd23f" : "rgba(255, 255, 255, 0.94)";
+          ctx.strokeStyle = m.pom;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#14192e";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, bx, by + 0.5);
+        }
+
+        ctx.restore();
+      });
+    }
+
     render(state) {
       this.syncResolution();
       const ctx = this.ctx;
@@ -1168,6 +1412,7 @@
       }
 
       this.drawBackgroundAndLane(state);
+      this.drawCheeringMascots(state);
       this.drawAimGuide(state);
       this.drawShieldPickup(state);
       this.drawBallTrail(state);
