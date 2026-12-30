@@ -1,4 +1,4 @@
-// Shared constants, tuning values, themes, and presets for RUNAWAY BOWL
+// Shared constants, tuning values, themes, ball types, formations, and presets for RUNAWAY BOWL
 (function (root, factory) {
   const exported = factory();
   if (typeof module !== "undefined" && module.exports) {
@@ -20,14 +20,14 @@
 
   const GAME = {
     MAX_THROWS: 5,
-    COUNTDOWN_STEP_SEC: 0.42,
-    COUNTDOWN_GO_SEC: 0.45,
-    SETTLE_DURATION_SEC: 0.85,
-    NEXT_THROW_DELAY_MS: 650,
-    CLEAR_DELAY_MS: 1250,
-    SLOWMO_DURATION_SEC: 0.85,
+    COUNTDOWN_STEP_SEC: 0.34,
+    COUNTDOWN_GO_SEC: 0.36,
+    SETTLE_DURATION_SEC: 0.82,
+    NEXT_THROW_DELAY_MS: 600,
+    CLEAR_DELAY_MS: 1150,
+    SLOWMO_DURATION_SEC: 0.82,
     SLOWMO_TIME_SCALE: 0.28,
-    PINSETTER_DURATION_SEC: 0.72,
+    PINSETTER_DURATION_SEC: 0.68,
     DEFAULT_GOAL_SCORE: 2000,
     TOUCH_OFFSET_Y: 82,
     TOP_SCORES_LIMIT: 5,
@@ -38,8 +38,9 @@
     PIN_RADIUS: 0.064,
     HEAVY_PIN_RADIUS: 0.076,
     SPRINTER_PIN_RADIUS: 0.052,
+    BOSS_PIN_RADIUS: 0.095,
     AIM_LIMIT_X: 0.84,
-    AIM_MOVE_SPEED: 1.45,
+    AIM_MOVE_SPEED: 1.48,
     CHARGE_MIN: 0.25,
     CHARGE_MAX: 1.0,
     CHARGE_RATE: 1.18,
@@ -69,7 +70,57 @@
     KNOCKED_DRAG_PER_SEC: 0.28,
     SHIELD_RADIUS: 0.072,
     SHIELD_SPAWN_CHANCE: 0.42,
+    BOOST_PAD_W: 0.24,
+    BOOST_PAD_H: 0.09,
+    BONUS_RING_RADIUS: 0.105,
     SPARK_INTERVAL_SEC: 0.024,
+    SUBSTEPS: 2,
+  };
+
+  // 3 Distinct Hot-Swappable Arcade Bowling Balls (Keys 1, 2, 3)
+  const BALL_TYPES = {
+    curve: {
+      id: "curve",
+      key: "1",
+      icon: "🌀",
+      radiusMult: 1.0,
+      speedMult: 1.04,
+      steerMult: 1.32,
+      spinDrainMult: 0.85,
+      deflectMult: 1.0,
+      pierceHeavy: false,
+      wallRicochetMax: 0,
+      magnetPull: 0,
+      accent: "#38e8ff",
+    },
+    titan: {
+      id: "titan",
+      key: "2",
+      icon: "💥",
+      radiusMult: 1.42,
+      speedMult: 0.92,
+      steerMult: 0.62,
+      spinDrainMult: 1.15,
+      deflectMult: 0.22,
+      pierceHeavy: true,
+      wallRicochetMax: 0,
+      magnetPull: 0,
+      accent: "#ff6b35",
+    },
+    ricochet: {
+      id: "ricochet",
+      key: "3",
+      icon: "⚡",
+      radiusMult: 0.96,
+      speedMult: 1.08,
+      steerMult: 1.08,
+      spinDrainMult: 0.95,
+      deflectMult: 0.85,
+      pierceHeavy: false,
+      wallRicochetMax: 3,
+      magnetPull: 0.42,
+      accent: "#c77dff",
+    },
   };
 
   const SCORING = {
@@ -79,6 +130,7 @@
     HEAVY_BONUS: 60,
     SPRINTER_BONUS: 80,
     KING_PIN_BONUS: 300,
+    BOSS_PIN_BONUS: 500,
     FEVER_MULTIPLIER: 2,
     FEVER_PER_PIN: 15,
     FEVER_CURVE_EXTRA: 10,
@@ -88,6 +140,9 @@
     NEAR_MISS_EDGE_BONUS: 45,
     NEAR_MISS_PIN_BONUS: 40,
     SHIELD_SAVE_BONUS: 60,
+    BOOST_PAD_BONUS: 50,
+    BONUS_RING_BONUS: 120,
+    BANK_SHOT_BONUS: 40,
     CURVE_THRESHOLD: 0.16,
     RANK_S_SCORE: 3000,
     RANK_S_STRIKES: 2,
@@ -102,6 +157,9 @@
     fever_time: { id: "fever_time", icon: "🔥", title: "피버 타임!", desc: "피버 모드 발동 · 점수 2배!" },
     shield_miracle: { id: "shield_miracle", icon: "🛡️", title: "기적의 세이브", desc: "거터 가드로 도랑 탈출!" },
     strike_ace: { id: "strike_ace", icon: "🎳", title: "퍼펙트 스트라이크", desc: "원샷 올킬 스트라이크 달성!" },
+    bank_shot: { id: "bank_shot", icon: "⚡", title: "뱅크샷 달인", desc: "리코셰 벽 반사로 핀 명중!" },
+    boss_slayer: { id: "boss_slayer", icon: "👑", title: "보스 슬레이어", desc: "갑옷 보스 킹핀 완전 격파!" },
+    rivalry_win: { id: "rivalry_win", icon: "🌐", title: "1v1 챔피언", desc: "실시간 온라인 1v1 대전 승리!" },
   };
 
   const SPEED_PRESETS = {
@@ -185,7 +243,7 @@
       bgMid: "#1b2142",
     },
     {
-      name: "미드나잇 퍼플 레인",
+      name: "다이아몬드 블리츠",
       woodStops: ["#9f6a52", "#c48466", "#d69c7c", "#b87d63"],
       neonSign: "#c77dff",
       bumper: "rgba(199, 125, 255, 0.65)",
@@ -194,7 +252,16 @@
       bgMid: "#291c4d",
     },
     {
-      name: "골든 VIP 쇼다운",
+      name: "트윈 월 요새",
+      woodStops: ["#7e6754", "#a88a70", "#c2a386", "#9a7d65"],
+      neonSign: "#66f598",
+      bumper: "rgba(102, 245, 152, 0.65)",
+      deckTint: "rgba(102, 245, 152, 0.13)",
+      bgTop: "#0f1e24",
+      bgMid: "#163038",
+    },
+    {
+      name: "골든 VIP 왕관",
       woodStops: ["#a67c37", "#cc9e4b", "#e3ba68", "#bf913f"],
       neonSign: "#ffd23f",
       bumper: "rgba(255, 210, 63, 0.68)",
@@ -203,11 +270,11 @@
       bgMid: "#302614",
     },
     {
-      name: "하이퍼 크림슨 피버",
+      name: "하이퍼 보스 러시",
       woodStops: ["#9c594b", "#bd715e", "#d48670", "#b06554"],
       neonSign: "#ff5678",
-      bumper: "rgba(56, 232, 255, 0.7)",
-      deckTint: "rgba(255, 86, 120, 0.15)",
+      bumper: "rgba(56, 232, 255, 0.72)",
+      deckTint: "rgba(255, 86, 120, 0.16)",
       bgTop: "#240f1a",
       bgMid: "#3d1629",
     },
@@ -276,6 +343,7 @@
     },
   };
 
+  // Classic triangle (Rack 1) + Dynamic Formations for Racks 2-5!
   const RACK_SLOTS = [
     { x: 0.0, y: 0.63 },
     { x: -0.2, y: 0.71 },
@@ -289,29 +357,93 @@
     { x: 0.58, y: 0.87 },
   ];
 
+  const RACK_FORMATIONS = [
+    // Rack 1: Classic 10-Pin Triangle
+    RACK_SLOTS,
+    // Rack 2: Diamond Blitz
+    [
+      { x: 0.0, y: 0.61 },
+      { x: -0.22, y: 0.68 },
+      { x: 0.22, y: 0.68 },
+      { x: -0.44, y: 0.76 },
+      { x: 0.0, y: 0.76 },
+      { x: 0.44, y: 0.76 },
+      { x: -0.24, y: 0.84 },
+      { x: 0.24, y: 0.84 },
+      { x: -0.52, y: 0.89 },
+      { x: 0.52, y: 0.89 },
+    ],
+    // Rack 3: Twin-Wall Fortress (split flanks + center boss lane)
+    [
+      { x: -0.46, y: 0.65 },
+      { x: 0.46, y: 0.65 },
+      { x: -0.24, y: 0.72 },
+      { x: 0.24, y: 0.72 },
+      { x: 0.0, y: 0.78 },
+      { x: -0.56, y: 0.79 },
+      { x: 0.56, y: 0.79 },
+      { x: -0.34, y: 0.87 },
+      { x: 0.34, y: 0.87 },
+      { x: 0.0, y: 0.9 },
+    ],
+    // Rack 4: Royal Crown
+    [
+      { x: -0.52, y: 0.66 },
+      { x: 0.0, y: 0.64 },
+      { x: 0.52, y: 0.66 },
+      { x: -0.34, y: 0.75 },
+      { x: 0.0, y: 0.76 },
+      { x: 0.34, y: 0.75 },
+      { x: -0.54, y: 0.85 },
+      { x: -0.18, y: 0.85 },
+      { x: 0.18, y: 0.85 },
+      { x: 0.54, y: 0.85 },
+    ],
+    // Rack 5+: Hyper Boss V-Formation (Slot 0 = Armored Giant Boss King Pin!)
+    [
+      { x: 0.0, y: 0.66 },
+      { x: -0.28, y: 0.72 },
+      { x: 0.28, y: 0.72 },
+      { x: -0.52, y: 0.78 },
+      { x: 0.0, y: 0.8 },
+      { x: 0.52, y: 0.78 },
+      { x: -0.62, y: 0.87 },
+      { x: -0.22, y: 0.88 },
+      { x: 0.22, y: 0.88 },
+      { x: 0.62, y: 0.87 },
+    ],
+  ];
+
   // Mix big/slow heavy pins and small/fast sprinter pins alongside classic types
   const RACK_PATTERNS = [
     ["coward", "normal", "sprinter", "cluster", "heavy", "cluster", "coward", "cluster", "normal", "sprinter"],
     ["heavy", "cluster", "cluster", "sprinter", "cluster", "coward", "heavy", "sprinter", "normal", "coward"],
     ["sprinter", "heavy", "heavy", "cluster", "sprinter", "cluster", "coward", "cluster", "sprinter", "coward"],
+    ["coward", "heavy", "coward", "sprinter", "heavy", "sprinter", "cluster", "cluster", "cluster", "sprinter"],
+    ["heavy", "sprinter", "sprinter", "coward", "cluster", "coward", "sprinter", "heavy", "heavy", "sprinter"],
   ];
 
   const STORAGE_KEYS = {
     BEST_SCORE: "runaway_bowl_best_score_v1",
     TOP_SCORES: "runaway_bowl_top_scores_v1",
     SOUND_ENABLED: "runaway_bowl_sound_v1",
+    BGM_ENABLED: "runaway_bowl_bgm_v1",
+    LANGUAGE: "runaway_bowl_lang_v1",
     SPEED_PRESET: "runaway_bowl_speed_v1",
     BALL_SKIN: "runaway_bowl_skin_v1",
+    BALL_TYPE: "runaway_bowl_ball_type_v1",
     STRESS_FREE: "runaway_bowl_stress_free_v1",
     PIN_FACE_DATA: "runaway_bowl_pin_face_v1",
     PIN_FACE_TARGET: "runaway_bowl_pin_face_target_v1",
     PIN_FACE_PRESET: "runaway_bowl_pin_face_preset_v1",
+    PLAYER_NAME: "runaway_bowl_player_name_v1",
   };
 
   return {
     CANVAS,
     GAME,
     PHYSICS,
+    BALL_TYPES,
     SCORING,
     ACHIEVEMENTS,
     SPEED_PRESETS,
@@ -319,6 +451,7 @@
     STAGE_THEMES,
     PIN_META,
     RACK_SLOTS,
+    RACK_FORMATIONS,
     RACK_PATTERNS,
     STORAGE_KEYS,
   };

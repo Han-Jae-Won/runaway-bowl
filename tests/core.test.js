@@ -332,3 +332,116 @@ test("TOP 5 Hall of Fame sorts descending, caps at 5, and face presets include 1
 
   assert.ok(FacePresets.PRESET_LIST.length >= 5);
 });
+
+test("i18n defaults to English for global jam and toggles cleanly to Korean", () => {
+  const I18n = require("../src/i18n.js");
+  I18n.setLang("en");
+  assert.equal(I18n.getLang(), "en");
+  assert.ok(I18n.t("playSolo").includes("PLAY SOLO"));
+  assert.ok(I18n.t("playOnline").includes("ONLINE 1v1"));
+
+  I18n.setLang("ko");
+  assert.equal(I18n.getLang(), "ko");
+  assert.ok(I18n.t("playSolo").includes("솔로"));
+  I18n.setLang("en");
+});
+
+test("Ricochet ball automatically bounces off gutter wall and awards bank shot bonus", () => {
+  const state = Rules.createInitialState({ ballType: "ricochet" });
+  state.phase = "ROLLING";
+  state.ball.active = true;
+  state.ball.x = 1.03;
+  state.ball.y = 0.4;
+  state.ball.vx = 0.6;
+  state.ball.vy = 0.9;
+
+  Physics.updatePhysics(state, 1 / 60);
+  assert.equal(state.ball.inGutter, false, "Ricochet ball should bounce off gutter instead of dropping in");
+  assert.ok(state.ball.vx < 0, "Ricochet bounce should reverse lateral velocity inward");
+  assert.equal(state.ball.bouncedThisThrow, true);
+  assert.equal(state.ball.ricochetLeft, 2);
+  assert.ok(state.score >= Config.SCORING.BANK_SHOT_BONUS);
+});
+
+test("Titan ball smashes Armored Boss King Pin in one hit while Curve ball cracks armor first", () => {
+  const rack5 = Rules.createRack(5);
+  const boss = rack5.find((p) => p.isBossKing);
+  assert.ok(boss, "Rack 5 must feature an Armored Giant Boss King Pin");
+  assert.equal(boss.hp, 2);
+
+  // Curve ball cracks armor first
+  const stCurve = Rules.createInitialState({ ballType: "curve" });
+  stCurve.phase = "ROLLING";
+  stCurve.pins = Rules.createRack(5);
+  const bossCurve = stCurve.pins.find((p) => p.isBossKing);
+  stCurve.ball.active = true;
+  stCurve.ball.x = bossCurve.x;
+  stCurve.ball.y = bossCurve.y - 0.05;
+  stCurve.ball.vy = 1.0;
+  Physics.updatePhysics(stCurve, 1 / 60);
+  assert.equal(bossCurve.state, "idle", "Normal ball should crack Boss armor without instant KO");
+  assert.equal(bossCurve.hp, 1);
+
+  // Titan ball pierces & demolishes Boss King Pin in 1 hit!
+  const stTitan = Rules.createInitialState({ ballType: "titan" });
+  stTitan.phase = "ROLLING";
+  stTitan.pins = Rules.createRack(5);
+  const bossTitan = stTitan.pins.find((p) => p.isBossKing);
+  stTitan.ball.active = true;
+  stTitan.ball.x = bossTitan.x;
+  stTitan.ball.y = bossTitan.y - 0.05;
+  stTitan.ball.vy = 1.0;
+  Physics.updatePhysics(stTitan, 1 / 60);
+  assert.equal(bossTitan.state, "knocked", "Titan ball should smash Armored Boss King Pin in 1 hit");
+  assert.ok(stTitan.bossKills >= 1);
+});
+
+test("Boost Pads and Bonus Rings trigger speed, spin, score, and fever bonuses", () => {
+  const state = Rules.createInitialState({ ballType: "curve" });
+  state.phase = "ROLLING";
+  state.ball.active = true;
+  state.ball.x = 0;
+  state.ball.y = 0.35;
+  state.ball.vy = 0.8;
+  state.ball.spinEnergy = 0.3;
+  state.boostPads = [{ x: 0, y: 0.36, w: 0.24, h: 0.09, used: false, pulse: 0 }];
+  state.bonusRings = [{ x: 0, y: 0.36, radius: 0.12, collected: false, pulse: 0 }];
+
+  Physics.updatePhysics(state, 1 / 60);
+  assert.equal(state.boostPads[0].used, true);
+  assert.equal(state.bonusRings[0].collected, true);
+  assert.ok(state.ball.vy > 0.95, "Boost pad should accelerate ball");
+  assert.ok(state.ball.spinEnergy > 0.65, "Boost pad should recharge spin energy");
+  assert.equal(state.score, Config.SCORING.BOOST_PAD_BONUS + Config.SCORING.BONUS_RING_BONUS);
+  assert.ok(state.feverMeter >= 25);
+});
+
+test("Online 1v1 multiplayer helpers, seeded RNG determinism, and ambush pin spawning work accurately", () => {
+  const MP = require("../src/multiplayer.js");
+  const code = MP.generateRoomCode();
+  assert.equal(code.length, 4);
+  assert.equal(MP.normalizeRoomCode(" a-b!3z99 "), "AB3Z");
+
+  // Deterministic seeded racks for fair 1v1 matches
+  const rngA = Rules.createSeededRng(123456);
+  const rngB = Rules.createSeededRng(123456);
+  const rackA = Rules.createRack(2, rngA);
+  const rackB = Rules.createRack(2, rngB);
+  assert.deepEqual(
+    rackA.map((p) => [p.x, p.y, p.type]),
+    rackB.map((p) => [p.x, p.y, p.type])
+  );
+
+  // Ambush pins spawn cleanly onto lane
+  const state = Rules.createInitialState();
+  const initialCount = state.pins.length;
+  const added = Rules.spawnAmbushPins(state, 2);
+  assert.equal(added.length, 2);
+  assert.equal(state.pins.length, initialCount + 2);
+  assert.equal(added[0].isAmbush, true);
+
+  // Compact snapshot encodes ball & pins
+  const snap = MP.createCompactSnapshot(state);
+  assert.equal(snap.t, "state");
+  assert.ok(Array.isArray(snap.pins) && snap.pins.length === 12);
+});

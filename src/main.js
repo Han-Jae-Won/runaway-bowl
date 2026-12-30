@@ -1,5 +1,6 @@
-// Main orchestrator for 도망가는 볼링핀 (RUNAWAY BOWL)
+// Main orchestrator for RUNAWAY BOWL v3.0 (Bilingual EN/KO + 3 Ball Arsenal + Lane Gadgets + Serverless Online 1v1)
 (function () {
+  const I18n = window.RunawayI18n;
   const Config = window.RunawayConfig;
   const Storage = window.RunawayStorage;
   const Rules = window.RunawayRules;
@@ -9,12 +10,14 @@
   const Input = window.RunawayInput;
   const FacePresets = window.RunawayFacePresets;
   const ShareCard = window.RunawayShareCard;
+  const Multiplayer = window.RunawayMultiplayer;
 
   const { GAME, PHYSICS, PIN_META } = Config;
   const { clamp, randRange, pick, screenToLaneX } = Rules;
 
   // DOM Elements
   const canvas = document.getElementById("gameCanvas");
+  const rivalMiniCanvas = document.getElementById("rivalMiniCanvas");
   const throwsTrackEl = document.getElementById("throwsTrack");
   const scoreValueEl = document.getElementById("scoreValue");
   const bestScoreValueEl = document.getElementById("bestScoreValue");
@@ -26,15 +29,20 @@
 
   // Overlays & core action buttons
   const startOverlayEl = document.getElementById("startOverlay");
+  const multiplayerOverlayEl = document.getElementById("multiplayerOverlay");
   const pauseOverlayEl = document.getElementById("pauseOverlay");
   const resultOverlayEl = document.getElementById("resultOverlay");
   const startBtn = document.getElementById("startBtn");
+  const onlineBtn = document.getElementById("onlineBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const pauseRestartBtn = document.getElementById("pauseRestartBtn");
   const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
+  const rematchBtn = document.getElementById("rematchBtn");
   const shareCardBtn = document.getElementById("shareCardBtn");
   const resultMenuBtn = document.getElementById("resultMenuBtn");
+  const langBtn = document.getElementById("langBtn");
+  const bgmBtn = document.getElementById("bgmBtn");
   const pauseBtn = document.getElementById("pauseBtn");
   const restartBtn = document.getElementById("restartBtn");
   const soundBtn = document.getElementById("soundBtn");
@@ -44,7 +52,28 @@
   const achToastDescEl = document.getElementById("achToastDesc");
   const hallOfFameListEl = document.getElementById("hallOfFameList");
 
-  // Options controls (Start modal + Quick sidebar sync)
+  // Online 1v1 DOM elements
+  const mpNameInput = document.getElementById("mpNameInput");
+  const mpQuickBtn = document.getElementById("mpQuickBtn");
+  const mpCreateBtn = document.getElementById("mpCreateBtn");
+  const mpCodeInput = document.getElementById("mpCodeInput");
+  const mpJoinBtn = document.getElementById("mpJoinBtn");
+  const mpRoomBox = document.getElementById("mpRoomBox");
+  const mpRoomCodeVal = document.getElementById("mpRoomCodeVal");
+  const mpCopyCodeBtn = document.getElementById("mpCopyCodeBtn");
+  const mpCopyLinkBtn = document.getElementById("mpCopyLinkBtn");
+  const mpStatusText = document.getElementById("mpStatusText");
+  const mpCancelBtn = document.getElementById("mpCancelBtn");
+  const rivalBattleCard = document.getElementById("rivalBattleCard");
+  const leaveRoomBtn = document.getElementById("leaveRoomBtn");
+  const rivalNameLabel = document.getElementById("rivalNameLabel");
+  const vsMyScoreEl = document.getElementById("vsMyScore");
+  const vsRivalScoreEl = document.getElementById("vsRivalScore");
+  const resultVersusBannerEl = document.getElementById("resultVersusBanner");
+  const emoteButtons = Array.from(document.querySelectorAll("[data-emote]"));
+
+  // Options controls
+  const ballTypeButtons = Array.from(document.querySelectorAll("[data-ball-type]"));
   const speedButtons = Array.from(document.querySelectorAll("[data-speed]"));
   const skinButtons = Array.from(document.querySelectorAll("[data-skin]"));
   const stressFreeChecks = Array.from(document.querySelectorAll("[data-stress-toggle]"));
@@ -54,6 +83,8 @@
   const facePresetButtons = Array.from(document.querySelectorAll("[data-face-preset]"));
   const facePreviewImgs = Array.from(document.querySelectorAll("[data-face-preview]"));
   const faceStatusTexts = Array.from(document.querySelectorAll("[data-face-status]"));
+  const sideTabs = Array.from(document.querySelectorAll("[data-side-tab]"));
+  const sideTabPanes = Array.from(document.querySelectorAll("[data-tab-pane]"));
 
   // Result modal elements
   const resultRankEl = document.getElementById("resultRank");
@@ -69,11 +100,12 @@
   const resultThrowsRowEl = document.getElementById("resultThrowsRow");
   const resultAchRowEl = document.getElementById("resultAchRow");
 
-  // Load persisted settings & reduced motion preference
+  // Load persisted settings & set language (EN default for global jam)
   const saved = Storage.loadSettings();
-  const reducedMotionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  I18n.setLang(saved.language || "en");
 
-  const sound = new window.SoundEngine(saved.soundEnabled);
+  const reducedMotionQuery = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+  const sound = new window.SoundEngine(saved.soundEnabled, saved.bgmEnabled);
   const voiceEngine = new window.RunawayVoices.CuteVoiceEngine(sound);
   voiceEngine.setEnabled(saved.soundEnabled);
   const renderer = new Renderer(canvas);
@@ -81,19 +113,152 @@
     bestScore: saved.bestScore,
     speedPreset: saved.speedPreset,
     ballSkin: saved.ballSkin,
+    ballType: saved.ballType,
     stressFreeMode: saved.stressFreeMode,
     pinFaceTarget: saved.pinFaceTarget,
     pinFacePreset: saved.pinFacePreset,
     reducedMotion: reducedMotionQuery ? reducedMotionQuery.matches : false,
   });
 
+  if (mpNameInput) {
+    mpNameInput.value = saved.playerName || `Bowler${Math.floor(10 + Math.random() * 89)}`;
+  }
+
   let topScoresCache = saved.topScores || [];
   let toastTimer = null;
+  let matchRng = Math.random;
+  let mpSyncAccum = 0;
 
   if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
     reducedMotionQuery.addEventListener("change", (ev) => {
       state.reducedMotion = ev.matches;
     });
+  }
+
+  // ==================== BILINGUAL I18N DOM SYNC ====================
+  function applyI18nToDom() {
+    document.documentElement.lang = I18n.getLang();
+    if (langBtn) {
+      langBtn.textContent = I18n.getLang() === "en" ? "EN" : "한";
+    }
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      const val = I18n.t(key);
+      if (typeof val === "string") el.textContent = val;
+    });
+    const pinsBundle = I18n.getBundle().pins || {};
+    Object.keys(pinsBundle).forEach((type) => {
+      const info = pinsBundle[type];
+      const nameEl = document.querySelector(`[data-pin-name="${type}"]`);
+      const tagEl = document.querySelector(`[data-pin-tag="${type}"]`);
+      const descEl = document.querySelector(`[data-pin-desc="${type}"]`);
+      if (nameEl) nameEl.textContent = info.name;
+      if (tagEl) tagEl.textContent = info.tag;
+      if (descEl) descEl.textContent = info.desc;
+    });
+    if (mpCodeInput) {
+      mpCodeInput.placeholder = I18n.t("mpCodePlaceholder");
+    }
+    if (state.phase === "TITLE") {
+      setCommentary(I18n.t("commentGoRun"));
+      setHint(I18n.t("hintAim"));
+    }
+    renderHallOfFame(topScoresCache);
+    updateHud();
+  }
+
+  // ==================== ONLINE 1v1 MULTIPLAYER CLIENT ====================
+  const mpClient = Multiplayer
+    ? new Multiplayer.OnlineBattleClient({
+        onStatus: (key, arg) => {
+          if (mpStatusText) mpStatusText.textContent = I18n.t(key, arg);
+        },
+        onMatchStart: (info) => {
+          state.onlineMode = true;
+          state.onlineSeed = info.seed;
+          matchRng = Rules.createSeededRng(info.seed);
+          if (rivalBattleCard) rivalBattleCard.hidden = false;
+          if (rivalNameLabel) rivalNameLabel.textContent = info.rivalName || I18n.t("mpRival");
+          if (vsRivalScoreEl) vsRivalScoreEl.textContent = "0";
+          if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
+          Renderer.renderMiniLane(rivalMiniCanvas, null);
+          startNewGame(true);
+        },
+        onRivalState: (snap) => {
+          if (vsRivalScoreEl) vsRivalScoreEl.textContent = (snap.score || 0).toLocaleString();
+          Renderer.renderMiniLane(rivalMiniCanvas, snap);
+        },
+        onAttackReceived: (count) => {
+          if (!state.onlineMode || state.phase === "GAMEOVER") return;
+          state.pendingAmbushPins += count;
+          sound.playAmbushAlert();
+          showBanner(I18n.t("bannerAmbushTitle"), I18n.t("bannerAmbushSub"), "#ff5678", 1.5);
+          setCommentary(I18n.t("commentAmbushRecv", count));
+          // If player is currently aiming, drop the ambush pins right onto the lane immediately!
+          if (state.phase === "AIMING" || state.phase === "CHARGING") {
+            const added = Rules.spawnAmbushPins(state, state.pendingAmbushPins);
+            state.pendingAmbushPins = 0;
+            added.forEach((p) => spawnParticles(p.x, p.y, 0.25, 10, "#ff5678", 0.6, 4.5));
+            updateHud();
+          }
+        },
+        onEmoteReceived: (emoji) => {
+          state.floatingEmotes.push({
+            emoji,
+            x: randRange(160, Config.CANVAS.WIDTH - 160),
+            y: 360,
+            phase: Math.random() * Math.PI * 2,
+            life: 1.8,
+            maxLife: 1.8,
+          });
+          sound.playUiClick();
+        },
+        onRivalFinished: (rivalScore) => {
+          if (vsRivalScoreEl) vsRivalScoreEl.textContent = rivalScore.toLocaleString();
+          if (state.onlineMode && state.phase === "GAMEOVER") {
+            renderOnlineMatchVerdict();
+          }
+        },
+        onRivalRematch: () => {
+          if (rematchBtn && !mpClient.localRematch) {
+            rematchBtn.textContent = `${I18n.t("mpRematchBtn")} (1/2)`;
+          }
+        },
+        onDisconnected: () => {
+          if (state.onlineMode) {
+            setCommentary(I18n.t("mpStatusDisconnected"));
+            if (mpStatusText) mpStatusText.textContent = I18n.t("mpStatusDisconnected");
+            if (rematchBtn) rematchBtn.hidden = true;
+          }
+        },
+      })
+    : null;
+
+  function renderOnlineMatchVerdict() {
+    if (!state.onlineMode || !mpClient || !resultVersusBannerEl) return;
+    resultVersusBannerEl.hidden = false;
+    const myScore = state.score;
+    const rivalScore = mpClient.rivalFinished
+      ? mpClient.rivalFinalScore
+      : mpClient.rivalSnapshot
+      ? mpClient.rivalSnapshot.score || 0
+      : 0;
+
+    if (!mpClient.rivalFinished) {
+      resultVersusBannerEl.textContent = `${I18n.t("hintOnlineWait")} (${I18n.t("mpYou")} ${myScore.toLocaleString()} vs ${mpClient.rivalName} ${rivalScore.toLocaleString()})`;
+      return;
+    }
+
+    let headline = I18n.t("mpDraw");
+    if (myScore > rivalScore) {
+      headline = I18n.t("mpVictory");
+      const ach = Rules.unlockAchievement(state, "rivalry_win");
+      if (ach) showAchievementToast(ach);
+      spawnConfetti(60);
+    } else if (myScore < rivalScore) {
+      headline = I18n.t("mpDefeat");
+    }
+    resultVersusBannerEl.textContent = `${headline} · ${I18n.t("mpYou")} ${myScore.toLocaleString()} vs ${mpClient.rivalName} ${rivalScore.toLocaleString()}`;
   }
 
   // ==================== CUSTOM PIN HEAD PHOTO LOADER ====================
@@ -108,7 +273,7 @@
         img.classList.remove("visible");
       });
       faceStatusTexts.forEach((el) => {
-        el.textContent = "기본 캐릭터 얼굴";
+        el.textContent = I18n.t("faceDefault");
       });
       if (persist) Storage.savePinFace("", state.pinFaceTarget);
       return;
@@ -122,7 +287,7 @@
         el.classList.add("visible");
       });
       faceStatusTexts.forEach((el) => {
-        el.textContent = "사진 적용 완료!";
+        el.textContent = I18n.t("faceApplied");
       });
       if (persist) {
         Storage.savePinFace(dataUrl, state.pinFaceTarget);
@@ -130,7 +295,7 @@
     };
     img.onerror = () => {
       faceStatusTexts.forEach((el) => {
-        el.textContent = "이미지 불러오기 실패";
+        el.textContent = I18n.t("faceError");
       });
     };
     img.src = dataUrl;
@@ -139,7 +304,7 @@
   function handleFaceFileUpload(file) {
     if (!file || !file.type.startsWith("image/")) {
       faceStatusTexts.forEach((el) => {
-        el.textContent = "이미지 파일(JPG/PNG/WebP)만 선택해 주세요";
+        el.textContent = I18n.t("faceInvalid");
       });
       return;
     }
@@ -148,7 +313,6 @@
     reader.onload = (ev) => {
       const rawImg = new Image();
       rawImg.onload = () => {
-        // Center-upper square crop (great for human portrait faces!) + resize to 160x160
         const outSize = 160;
         const off = document.createElement("canvas");
         off.width = outSize;
@@ -157,20 +321,18 @@
 
         const minSide = Math.min(rawImg.width, rawImg.height);
         const sx = (rawImg.width - minSide) * 0.5;
-        // Bias slightly upward on tall portrait photos so head/face stays centered
         const sy = rawImg.height > rawImg.width ? (rawImg.height - minSide) * 0.22 : (rawImg.height - minSide) * 0.5;
 
         octx.drawImage(rawImg, sx, sy, minSide, minSide, 0, 0, outSize, outSize);
         const compressedDataUrl = off.toDataURL("image/jpeg", 0.82);
         applyFaceImageFromDataUrl(compressedDataUrl, true);
-        setCommentary("핀 머리에 사진이 적용되었습니다! 스트레스 날릴 준비 완료!");
+        setCommentary(I18n.t("commentPhotoOn"));
       };
       rawImg.src = ev.target.result;
     };
     reader.readAsDataURL(file);
   }
 
-  // Restore saved custom photo OR 1-click preset face
   if (saved.pinFaceData) {
     applyFaceImageFromDataUrl(saved.pinFaceData, false);
   } else if (saved.pinFacePreset && saved.pinFacePreset !== "default" && FacePresets) {
@@ -189,12 +351,42 @@
       Storage.savePinFace("", state.pinFaceTarget);
       const item = FacePresets.PRESET_LIST.find((p) => p.id === state.pinFacePreset);
       faceStatusTexts.forEach((el) => {
-        el.textContent = item ? `${item.emoji} ${item.label} 프리셋 적용!` : "프리셋 적용!";
+        el.textContent = item ? I18n.t("presetApplied", item.emoji, item.label) : I18n.t("faceApplied");
       });
     }
     syncOptionControls();
   }
 
+  // ==================== HOT-SWAP 3 BALL ARSENAL ====================
+  function selectBallType(ballTypeId, playFx = true) {
+    if (!Config.BALL_TYPES[ballTypeId]) return;
+    if (state.ballType === ballTypeId && state.ball && state.ball.ballType === ballTypeId) return;
+
+    state.ballType = ballTypeId;
+    Storage.saveBallType(ballTypeId);
+    const bt = Rules.getBallType(ballTypeId);
+
+    if (state.ball) {
+      state.ball.ballType = bt.id;
+      state.ball.swapFlashTimer = 0.28;
+      if (state.phase !== "ROLLING") {
+        state.ball.ricochetLeft = bt.wallRicochetMax;
+      } else if (bt.wallRicochetMax > 0 && state.ball.ricochetLeft === 0 && !state.ball.bouncedThisThrow) {
+        // Allow mid-roll swap into Ricochet ball to gain wall bounces!
+        state.ball.ricochetLeft = bt.wallRicochetMax;
+      }
+      if (playFx && (state.phase === "AIMING" || state.phase === "CHARGING" || state.phase === "ROLLING")) {
+        sound.playBallSwap(bt.id);
+        spawnShockwave(state.ball.x, state.ball.y, bt.accent, 0.9);
+        spawnParticles(state.ball.x, state.ball.y, 0.03, 10, bt.accent, 0.5, 4);
+        const labelKey = bt.id === "titan" ? "ballTitan" : bt.id === "ricochet" ? "ballRicochet" : "ballCurve";
+        setCommentary(I18n.t("commentBallSwap", I18n.t(labelKey)));
+      }
+    }
+    syncOptionControls();
+  }
+
+  // ==================== UI HELPERS ====================
   function showAchievementToast(ach) {
     if (!ach || !achievementToastEl) return;
     achToastIconEl.textContent = ach.icon;
@@ -214,7 +406,7 @@
     if (!list || list.length === 0) {
       const empty = document.createElement("li");
       empty.className = "hall-empty";
-      empty.textContent = "아직 기록이 없어요. 첫 점수에 도전해 보세요!";
+      empty.textContent = I18n.t("hallEmpty");
       hallOfFameListEl.appendChild(empty);
       return;
     }
@@ -222,12 +414,11 @@
       const li = document.createElement("li");
       li.className = "hall-item";
       const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}.`;
-      li.innerHTML = `<span class="hall-rank-num">${medal}</span><span class="hall-score">${item.score.toLocaleString()}점</span><span class="hall-meta">${item.rank}등급 · ${item.pins}핀 · ${item.mode}</span>`;
+      li.innerHTML = `<span class="hall-rank-num">${medal}</span><span class="hall-score">${item.score.toLocaleString()}</span><span class="hall-meta">${item.rank} · ${item.pins}P · ${item.mode}</span>`;
       hallOfFameListEl.appendChild(li);
     });
   }
 
-  // ==================== UI HELPERS ====================
   function setCommentary(text) {
     commentaryTextEl.textContent = text;
   }
@@ -239,15 +430,24 @@
   function syncSoundButton() {
     soundBtn.textContent = sound.enabled ? "🔊" : "🔇";
     soundBtn.setAttribute("aria-pressed", String(sound.enabled));
+    if (bgmBtn) {
+      bgmBtn.textContent = sound.bgmEnabled && sound.enabled ? "🎵" : "🔕";
+      bgmBtn.setAttribute("aria-pressed", String(sound.bgmEnabled && sound.enabled));
+    }
   }
 
   function syncPauseButton() {
     pauseBtn.textContent = state.paused ? "▶" : "⏸";
     pauseBtn.setAttribute("aria-pressed", String(state.paused));
-    pauseBtn.disabled = state.phase === "TITLE" || state.phase === "GAMEOVER";
+    pauseBtn.disabled = state.phase === "TITLE" || state.phase === "GAMEOVER" || state.onlineMode;
   }
 
   function syncOptionControls() {
+    ballTypeButtons.forEach((btn) => {
+      const active = btn.getAttribute("data-ball-type") === state.ballType;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
     speedButtons.forEach((btn) => {
       const active = btn.getAttribute("data-speed") === state.speedPreset;
       btn.classList.toggle("active", active);
@@ -274,19 +474,19 @@
     scoreValueEl.textContent = state.score.toLocaleString();
     bestScoreValueEl.textContent = state.bestScore.toLocaleString();
     rackValueEl.textContent = state.rack;
+    if (vsMyScoreEl) vsMyScoreEl.textContent = state.score.toLocaleString();
 
     const standing = Rules.getStandingPins(state.pins).length;
-    remainingPinsTextEl.textContent = `남은 핀 ${standing} / 10`;
+    remainingPinsTextEl.textContent = I18n.t("remainingPins", standing, state.pins.length);
 
-    // Status badges (fever, stress-free mode & active gutter shield)
     const badges = [];
+    if (state.onlineMode) badges.push(I18n.t("mpModeTag"));
     if (state.feverActive) badges.push("🔥 FEVER x2");
-    if (state.stressFreeMode) badges.push("🧘 핀 고정");
-    if (state.gutterShield) badges.push("🛡️ 가드 ON");
+    if (state.stressFreeMode) badges.push("🧘 FROZEN");
+    if (state.gutterShield) badges.push("🛡️ GUARD");
     modeStatusBadgeEl.textContent = badges.join(" · ");
     modeStatusBadgeEl.hidden = badges.length === 0;
 
-    // Remaining counts per pin type in guide
     const typeCounts = { coward: 0, sprinter: 0, cluster: 0, heavy: 0, normal: 0 };
     state.pins.forEach((p) => {
       if (p.state !== "knocked") typeCounts[p.type] = (typeCounts[p.type] || 0) + 1;
@@ -304,7 +504,6 @@
       badge.textContent = `x${count}`;
     });
 
-    // 5-throw scorecard
     throwsTrackEl.innerHTML = "";
     for (let i = 0; i < GAME.MAX_THROWS; i++) {
       const res = state.throwResults[i];
@@ -319,7 +518,7 @@
       }
       const numSpan = document.createElement("span");
       numSpan.className = "slot-num";
-      numSpan.textContent = `${i + 1}구`;
+      numSpan.textContent = I18n.t("throwSlot", i + 1);
 
       const resSpan = document.createElement("span");
       resSpan.className = "slot-res";
@@ -419,14 +618,16 @@
   }
 
   function setPaused(paused) {
-    if (state.phase === "TITLE" || state.phase === "GAMEOVER") return;
+    if (state.phase === "TITLE" || state.phase === "GAMEOVER" || state.onlineMode) return;
     state.paused = paused;
     if (paused) {
       sound.stopRollLoop();
+      sound.stopBgm();
       voiceEngine.stop();
       pauseOverlayEl.classList.add("active");
     } else {
       pauseOverlayEl.classList.remove("active");
+      sound.startBgm();
       if (state.phase === "ROLLING" && state.ball && state.ball.active) {
         sound.startRollLoop();
       }
@@ -434,24 +635,46 @@
     syncPauseButton();
   }
 
+  function leaveOnlineRoom() {
+    if (mpClient) mpClient.disconnect(true);
+    state.onlineMode = false;
+    state.pendingAmbushPins = 0;
+    matchRng = Math.random;
+    if (rivalBattleCard) rivalBattleCard.hidden = true;
+    if (resultVersusBannerEl) resultVersusBannerEl.hidden = true;
+    if (rematchBtn) rematchBtn.hidden = true;
+  }
+
   function openTitleMenu() {
     clearPendingTimer();
+    leaveOnlineRoom();
     sound.stopRollLoop();
+    sound.stopBgm();
     state.paused = false;
     state.phase = "TITLE";
-    state.ball = Rules.createBall(0);
+    state.ball = Rules.createBall(0, state.ballType);
     state.pins = Rules.createRack(1);
+    const g = Rules.createLaneGadgets(1, 0);
+    state.boostPads = g.boostPads;
+    state.bonusRings = g.bonusRings;
     pauseOverlayEl.classList.remove("active");
     resultOverlayEl.classList.remove("active");
+    if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
     startOverlayEl.classList.add("active");
     syncOptionControls();
     updateHud();
   }
 
-  function startNewGame() {
+  function startNewGame(isOnline = false) {
     clearPendingTimer();
+    if (!isOnline) {
+      leaveOnlineRoom();
+      matchRng = Math.random;
+    }
     sound.init();
     sound.stopRollLoop();
+    sound.setBgmFever(false);
+    sound.startBgm();
     voiceEngine.unlock();
     voiceEngine.stop();
     sound.playUiClick();
@@ -471,6 +694,10 @@
     state.nearMissCount = 0;
     state.shieldSaves = 0;
     state.kingPinsKnocked = 0;
+    state.bankShots = 0;
+    state.bossKills = 0;
+    state.pendingAmbushPins = 0;
+    state.attacksSent = 0;
     state.feverMeter = 0;
     state.feverActive = false;
     state.feverThrowsLeft = 0;
@@ -480,11 +707,15 @@
     state.throwCurveUsed = 0;
     state.hadGutter = false;
     state.gutterShield = false;
-    state.shieldPickup = Rules.createShieldPickup(0, false);
+    state.shieldPickup = Rules.createShieldPickup(0, false, matchRng);
+    const gadgets = Rules.createLaneGadgets(1, 0, matchRng);
+    state.boostPads = gadgets.boostPads;
+    state.bonusRings = gadgets.bonusRings;
     state.hitstop = 0;
     state.slowMoTimer = 0;
     state.slowMoTriggeredThisThrow = false;
     state.shakeTime = 0;
+    state.zoomPunch = 0;
     state.pinsetterTimer = GAME.PINSETTER_DURATION_SEC;
     state.banner = null;
     state.particles = [];
@@ -492,27 +723,32 @@
     state.shockwaves = [];
     state.popups = [];
     state.trail = [];
+    state.floatingEmotes = [];
 
-    state.ball = Rules.createBall(0);
-    state.pins = Rules.createRack(1);
+    // Online 1v1 always enforces fair Runaway physics & Normal pace!
+    if (state.onlineMode) {
+      state.stressFreeMode = false;
+      state.speedPreset = "normal";
+      syncOptionControls();
+    }
+
+    state.ball = Rules.createBall(0, state.ballType);
+    state.pins = Rules.createRack(1, matchRng);
 
     startOverlayEl.classList.remove("active");
     pauseOverlayEl.classList.remove("active");
     resultOverlayEl.classList.remove("active");
+    if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
 
-    // Mario Kart-style 3-2-1-BOWL countdown!
     state.phase = "COUNTDOWN";
     state.countdownStage = 3;
     state.countdownTimer = GAME.COUNTDOWN_STEP_SEC;
     sound.playCountdownBeep(false);
 
-    const speedLabel = Rules.getSpeedPreset(state.speedPreset).label;
-    setCommentary(
-      state.stressFreeMode
-        ? `스트레스 해소 모드(${speedLabel})! 핀들이 꼼짝도 못 하고 기다립니다!`
-        : `카운트다운 시작(${speedLabel})! 곧 핀들이 도망칠 준비를 합니다!`
-    );
-    setHint("준비하세요! 3 · 2 · 1 신호 직후 바로 조준할 수 있어요.");
+    const speedKey = state.speedPreset === "slow" ? "speedSlow" : state.speedPreset === "fast" ? "speedFast" : "speedNormal";
+    const speedLabel = I18n.t(speedKey).replace(/^[^\s]+\s+/, "");
+    setCommentary(state.stressFreeMode ? I18n.t("commentStartStress", speedLabel) : I18n.t("commentStartRun", speedLabel));
+    setHint(I18n.t("hintCountdown"));
     updateHud();
   }
 
@@ -527,25 +763,26 @@
     state.trail = [];
     state.chargeVal = 0.5;
     state.chargeDir = 1;
-    state.ball = Rules.createBall(0);
-    state.shieldPickup = Rules.createShieldPickup(state.throwIndex, state.gutterShield);
+    state.ball = Rules.createBall(0, state.ballType);
+    state.shieldPickup = Rules.createShieldPickup(state.throwIndex, state.gutterShield, matchRng);
 
     if (state.feverActive) {
       state.feverThrowsLeft -= 1;
       if (state.feverThrowsLeft <= 0) {
         state.feverActive = false;
         state.feverMeter = 0;
+        sound.setBgmFever(false);
       }
     }
 
     if (resetRack) {
       state.rack += 1;
       state.rackThrows = 0;
-      state.pins = Rules.createRack(state.rack);
+      state.pins = Rules.createRack(state.rack, matchRng);
       state.pinsetterTimer = GAME.PINSETTER_DURATION_SEC;
       const theme = Rules.getStageTheme(state.rack);
-      showBanner(`RACK ${state.rack}!`, `${theme.name} · 👑 황금 킹핀 등장!`, theme.neonSign, 1.35);
-      setCommentary(`새로운 ${state.rack}번째 랙(${theme.name})! 기계식 핀세터가 황금 킹핀을 배치합니다!`);
+      showBanner(`RACK ${state.rack}!`, I18n.t("bannerRackSub", theme.name), theme.neonSign, 1.35);
+      setCommentary(I18n.t("commentNewRack", state.rack, theme.name));
     } else {
       state.pins = state.pins.filter((p) => p.state !== "knocked");
       state.pins.forEach((p) => {
@@ -567,17 +804,29 @@
         p.homeX = p.x;
         p.homeY = p.y;
       });
-      const leftCount = state.pins.length;
-      setCommentary(`${state.throwIndex + 1}구 준비! 남은 ${leftCount}개의 핀을 마저 쓰러뜨리세요!`);
+      setCommentary(I18n.t("commentNextThrow", state.throwIndex + 1, state.pins.length));
+    }
+
+    // Spawn fresh lane gadgets for this throw
+    const gadgets = Rules.createLaneGadgets(state.rack, state.throwIndex, matchRng);
+    state.boostPads = gadgets.boostPads;
+    state.bonusRings = gadgets.bonusRings;
+
+    // Drop any queued Online 1v1 Rival Ambush pins!
+    if (state.pendingAmbushPins > 0) {
+      const added = Rules.spawnAmbushPins(state, state.pendingAmbushPins);
+      state.pendingAmbushPins = 0;
+      added.forEach((p) => spawnParticles(p.x, p.y, 0.25, 10, "#ff5678", 0.6, 4.5));
     }
 
     state.phase = "AIMING";
-    setHint("마우스·터치 또는 ← → 조준 · 클릭/Space 홀드 후 떼서 투구!");
+    setHint(I18n.t("hintAim"));
     updateHud();
   }
 
   function finishGame() {
     sound.stopRollLoop();
+    sound.setBgmFever(false);
     state.phase = "GAMEOVER";
     state.paused = false;
     Storage.saveBestScore(state.bestScore);
@@ -589,6 +838,7 @@
       pins: state.totalPinsKnocked,
       strikes: state.strikes,
       stressFreeMode: state.stressFreeMode,
+      modeLabel: state.onlineMode ? "1v1" : state.stressFreeMode ? I18n.t("modeStress") : I18n.t("modeRunaway"),
     });
     renderHallOfFame(topScoresCache);
 
@@ -600,32 +850,31 @@
 
     finalScoreEl.textContent = state.score.toLocaleString();
     finalBestEl.textContent = state.bestScore.toLocaleString();
-    finalPinsEl.textContent = `${state.totalPinsKnocked}개`;
+    finalPinsEl.textContent = I18n.t("pinsUnit", state.totalPinsKnocked);
     finalClearsEl.textContent = `${state.strikes} / ${state.clears}`;
-    finalMaxComboEl.textContent = `${state.bestCombo}연쇄`;
-    finalNearMissEl.textContent = `${state.nearMissCount}회`;
+    finalMaxComboEl.textContent = I18n.t("comboUnit", state.bestCombo);
+    finalNearMissEl.textContent = I18n.t("timesUnit", state.nearMissCount);
 
-    // Render 5-throw summary strip inside Result modal
     resultThrowsRowEl.innerHTML = "";
     state.throwResults.forEach((res, idx) => {
       const chip = document.createElement("span");
       chip.className = "result-throw-chip";
       if (res && res.tag === "X") chip.classList.add("strike");
       else if (res && res.tag === "/") chip.classList.add("clear");
-      chip.textContent = `${idx + 1}구: ${res ? res.label : "-"}`;
+      chip.textContent = `${I18n.t("throwSlot", idx + 1)}: ${res ? res.label : "-"}`;
       resultThrowsRowEl.appendChild(chip);
     });
 
-    // Render earned achievements inside Result modal
     resultAchRowEl.innerHTML = "";
     if (state.unlockedAchievements.length > 0) {
       resultAchRowEl.hidden = false;
       state.unlockedAchievements.forEach((id) => {
         const meta = Config.ACHIEVEMENTS[id];
         if (!meta) return;
+        const loc = I18n.getBundle().achievements && I18n.getBundle().achievements[id];
         const badge = document.createElement("span");
         badge.className = "result-ach-badge";
-        badge.textContent = `${meta.icon} ${meta.title}`;
+        badge.textContent = `${meta.icon} ${loc ? loc.title : meta.title}`;
         resultAchRowEl.appendChild(badge);
       });
     } else {
@@ -633,8 +882,23 @@
     }
 
     if (shareCardBtn) {
-      shareCardBtn.textContent = "📸 결과 카드 이미지 저장 / 공유";
+      shareCardBtn.textContent = I18n.t("shareCardBtn");
       shareCardBtn.disabled = false;
+    }
+
+    if (state.onlineMode && mpClient && mpClient.connected) {
+      mpClient.sendFinished(state.score);
+      renderOnlineMatchVerdict();
+      if (rematchBtn) {
+        rematchBtn.hidden = false;
+        rematchBtn.disabled = false;
+        rematchBtn.textContent = I18n.t("mpRematchBtn");
+      }
+      if (playAgainBtn) playAgainBtn.hidden = true;
+    } else {
+      if (resultVersusBannerEl) resultVersusBannerEl.hidden = true;
+      if (rematchBtn) rematchBtn.hidden = true;
+      if (playAgainBtn) playAgainBtn.hidden = false;
     }
 
     resultOverlayEl.classList.add("active");
@@ -649,19 +913,16 @@
     state.chargeVal = PHYSICS.CHARGE_MIN;
     state.chargeDir = 1;
     state.chargeTickAccum = 0;
-    setHint("황금 구간에 맞춰 떼세요! (MAX SPIN 보너스!)");
-    setCommentary(
-      state.stressFreeMode
-        ? "풀파워 충전 중! 스트레스 해소 일격을 날려주세요!"
-        : "파워 충전 중! 핀들이 공포에 질려 덜덜 떨기 시작합니다!"
-    );
+    setHint(I18n.t("hintCharge"));
+    setCommentary(state.stressFreeMode ? I18n.t("commentChargingStress") : I18n.t("commentChargingRun"));
 
     const standing = Rules.getStandingPins(state.pins);
     if (standing.length > 0) {
       const scared = pick(standing);
+      const qBundle = I18n.getBundle().pinQuotes;
       const quotes = state.stressFreeMode
-        ? ["살려줘요!", "움직일 수 없어!", "제발 살살..."]
-        : PIN_META[scared.type].preQuotes;
+        ? qBundle.stationary
+        : qBundle[`${scared.type}Pre`] || PIN_META[scared.type].preQuotes;
       PinAI.pinSay(scared, pick(quotes), 1.1);
     }
   }
@@ -671,11 +932,18 @@
     const p = state.chargeVal;
     const isSweet = Rules.isSweetSpot(p);
     const speedPreset = Rules.getSpeedPreset(state.speedPreset);
+    const bt = Rules.getBallType(state.ballType);
 
     state.ball.active = true;
+    state.ball.ballType = bt.id;
+    state.ball.ricochetLeft = bt.wallRicochetMax;
+    state.ball.bouncedThisThrow = false;
     state.ball.power = p;
     state.ball.sweetSpot = isSweet;
-    state.ball.vy = (PHYSICS.BALL_BASE_VY + p * PHYSICS.BALL_POWER_VY + (isSweet ? PHYSICS.BALL_SWEET_VY_BONUS : 0)) * speedPreset.ballSpeedMult;
+    state.ball.vy =
+      (PHYSICS.BALL_BASE_VY + p * PHYSICS.BALL_POWER_VY + (isSweet ? PHYSICS.BALL_SWEET_VY_BONUS : 0)) *
+      speedPreset.ballSpeedMult *
+      bt.speedMult;
     state.ball.vx = 0;
     state.ball.maxSpinEnergy = isSweet ? 1.25 : 1.0;
     state.ball.spinEnergy = state.ball.maxSpinEnergy;
@@ -694,8 +962,15 @@
       spawnParticles(state.ball.x, 0.06, 0.03, 14, "#ffd23f", 0.5, 4.5);
     }
 
-    setHint("🌀 굴러가는 중! ← → / 마우스 / 터치 드래그로 좌우 커브!");
-    setCommentary("투구 완료! 공이 메이플 레인 위를 힘차게 굴러갑니다!");
+    setHint(I18n.t("hintRolling"));
+    setCommentary(I18n.t("commentRolled"));
+  }
+
+  function sendOnlineAmbush(reason) {
+    if (!state.onlineMode || !mpClient || !mpClient.connected) return;
+    state.attacksSent += 1;
+    mpClient.sendAttack(2, reason);
+    setCommentary(I18n.t("commentAmbushSent"));
   }
 
   function resolveThrow() {
@@ -704,37 +979,41 @@
 
     if (outcome.kind === "strike") {
       sound.playStrike();
+      state.zoomPunch = 0.065;
       const strikeAch = Rules.unlockAchievement(state, "strike_ace");
       if (strikeAch) showAchievementToast(strikeAch);
       if (Rules.addFeverProgress(state, 100)) {
+        sound.setBgmFever(true);
         const feverAch = Rules.unlockAchievement(state, "fever_time");
         if (feverAch) showAchievementToast(feverAch);
       }
-      showBanner("STRIKE!!", `원샷 올킬! 보너스 +${outcome.bonus}점 · 🔥 피버 발동!`, "#ffd23f", 1.65);
-      setCommentary(`스트라이크!! 완벽한 일격으로 10핀을 휩쓸고 피버 타임에 돌입합니다! (+${outcome.bonus})`);
+      sendOnlineAmbush("strike");
+      showBanner(I18n.t("bannerStrikeTitle"), I18n.t("bannerStrikeSub", outcome.bonus), "#ffd23f", 1.65);
+      setCommentary(I18n.t("commentStrike", outcome.bonus));
       spawnConfetti(58);
       spawnShockwave(0, 0.76, "#ffd23f", 2.0);
       spawnParticles(0, 0.78, 0.12, 32, "#ffd23f", 1.1, 6);
       spawnParticles(0, 0.78, 0.14, 24, "#38e8ff", 0.95, 5);
     } else if (outcome.kind === "clear") {
       sound.playClear();
-      showBanner("ALL CLEAR!", `남은 핀 소탕 완료! 보너스 +${outcome.bonus}점!`, "#66f598", 1.45);
-      setCommentary(`올클리어! 남은 핀을 모두 정리했습니다! (+${outcome.bonus})`);
+      showBanner(I18n.t("bannerClearTitle"), I18n.t("bannerClearSub", outcome.bonus), "#66f598", 1.45);
+      setCommentary(I18n.t("commentClear", outcome.bonus));
       spawnConfetti(36);
       spawnShockwave(0, 0.78, "#66f598", 1.6);
       spawnParticles(0, 0.8, 0.1, 24, "#66f598", 0.9, 5.5);
     } else if (outcome.kind === "miss") {
       sound.playTaunt();
-      showBanner("MISS...", "핀들이 요리조리 다 피해버렸습니다!", "#ff5678", 1.15);
-      setCommentary("아쉽게 빗나갔습니다! 핀들이 신나서 약 올리고 있네요!");
+      showBanner(I18n.t("bannerMissTitle"), I18n.t("bannerMissSub"), "#ff5678", 1.15);
+      setCommentary(I18n.t("commentMiss"));
+      const taunts = I18n.getBundle().pinQuotes.missTaunt;
       state.pins.forEach((p) => {
         if (p.state !== "knocked") {
           p.vz = randRange(0.22, 0.36);
-          if (Math.random() < 0.4) PinAI.pinSay(p, pick(["피했다!", "약오르지~", "휴!", "ㅋㅋㅋ"]), 1.1);
+          if (Math.random() < 0.4) PinAI.pinSay(p, pick(taunts), 1.1);
         }
       });
     } else if (outcome.kind !== "gutter") {
-      setCommentary(`${state.throwKnocked}개 명중! 남은 ${outcome.standing}개의 핀이 긴장하고 있습니다.`);
+      setCommentary(I18n.t("commentHit", state.throwKnocked, outcome.standing));
     }
 
     updateHud();
@@ -757,6 +1036,9 @@
     onPinVoice: (pinType) => voiceEngine.speakHit(pinType),
     onPinBounce: (intensity, isHeavy) => sound.playPinBounce(intensity, isHeavy),
     onHeavyBump: () => sound.playHeavyBump(),
+    onBoostPad: () => sound.playBoostPad(),
+    onBonusRing: () => sound.playBonusRing(),
+    onCombatMilestone: (reason) => sendOnlineAmbush(reason),
     onGutter: () => {
       sound.playGutter();
       sound.playTaunt();
@@ -774,14 +1056,15 @@
     onAchievement: showAchievementToast,
     onFeverStart: () => {
       sound.playStrike();
-      showBanner("🔥 FEVER TIME!", "모든 핀 점수 2배! 불타는 볼링공 발동!", "#ff5678", 1.45);
+      sound.setBgmFever(true);
+      showBanner(I18n.t("bannerFeverTitle"), I18n.t("bannerFeverSub"), "#ff5678", 1.45);
       spawnConfetti(42);
-      setCommentary("🔥 피버 타임 발동!! 지금부터 모든 핀 점수가 2배로 적용됩니다!");
+      setCommentary(I18n.t("commentFever"));
     },
     onSpawnParticles: spawnParticles,
     onHudUpdate: updateHud,
     onCurveSpark: (ball, applied) => {
-      const skin = Config.BALL_SKINS[state.ballSkin] || Config.BALL_SKINS.neonBlue;
+      const bt = Rules.getBallType(ball.ballType);
       state.particles.push({
         x: ball.x - Math.sign(applied) * 0.04,
         y: ball.y - 0.02,
@@ -789,7 +1072,7 @@
         vx: -applied * randRange(0.25, 0.65),
         vy: -randRange(0.1, 0.35),
         vz: randRange(0.08, 0.25),
-        color: ball.sweetSpot ? "#ffd23f" : skin.accent,
+        color: ball.sweetSpot ? "#ffd23f" : bt.accent,
         size: randRange(2.5, 4.5),
         life: 0.24,
         maxLife: 0.24,
@@ -801,7 +1084,6 @@
   function update(rawDt) {
     if (state.paused) return;
 
-    // Rocket League-style brief slow-motion scaling
     let dt = rawDt;
     if (state.slowMoTimer > 0) {
       state.slowMoTimer = Math.max(0, state.slowMoTimer - rawDt);
@@ -819,6 +1101,10 @@
       state.shakeTime = Math.max(0, state.shakeTime - rawDt);
     }
 
+    if (state.zoomPunch > 0) {
+      state.zoomPunch = Math.max(0, state.zoomPunch - rawDt * 0.28);
+    }
+
     if (state.pinsetterTimer > 0) {
       state.pinsetterTimer = Math.max(0, state.pinsetterTimer - rawDt);
     }
@@ -828,13 +1114,16 @@
       if (state.banner.timer <= 0) state.banner = null;
     }
 
-    // Shockwave rings
     for (let i = state.shockwaves.length - 1; i >= 0; i--) {
       state.shockwaves[i].life -= rawDt;
       if (state.shockwaves[i].life <= 0) state.shockwaves.splice(i, 1);
     }
 
-    // 3D Confetti ribbons
+    for (let i = state.floatingEmotes.length - 1; i >= 0; i--) {
+      state.floatingEmotes[i].life -= rawDt;
+      if (state.floatingEmotes[i].life <= 0) state.floatingEmotes.splice(i, 1);
+    }
+
     for (let i = state.confetti.length - 1; i >= 0; i--) {
       const cf = state.confetti[i];
       cf.life -= rawDt;
@@ -849,7 +1138,6 @@
       cf.flip += cf.flipVel * rawDt;
     }
 
-    // Particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const pt = state.particles[i];
       pt.life -= dt;
@@ -863,12 +1151,20 @@
       pt.z = Math.max(0, pt.z + pt.vz * dt);
     }
 
-    // Popups
     for (let i = state.popups.length - 1; i >= 0; i--) {
       const pop = state.popups[i];
       pop.life -= rawDt;
       pop.z += 0.14 * rawDt;
       if (pop.life <= 0) state.popups.splice(i, 1);
+    }
+
+    // Stream state snapshot at ~15Hz during Online 1v1
+    if (state.onlineMode && mpClient && mpClient.connected) {
+      mpSyncAccum += rawDt;
+      if (mpSyncAccum >= 0.068) {
+        mpSyncAccum = 0;
+        mpClient.sendState(state);
+      }
     }
 
     // Phase logic
@@ -885,18 +1181,17 @@
           sound.playCountdownBeep(true);
         } else {
           state.phase = "AIMING";
-          setHint("마우스·터치 또는 ← → 조준 · 클릭/Space 홀드 후 떼서 투구!");
-          setCommentary(
-            state.stressFreeMode
-              ? "1구 준비! 고정된 핀들을 시원하게 날려버리세요!"
-              : "1구 준비! 겁먹은 핀들이 공의 움직임을 눈으로 쫓고 있습니다!"
-          );
+          setHint(I18n.t("hintAim"));
+          setCommentary(state.stressFreeMode ? I18n.t("commentGoStress") : I18n.t("commentGoRun"));
           updateHud();
         }
       }
       PinAI.updatePreRollPins(state, dt);
     } else if (state.phase === "AIMING" || state.phase === "CHARGING") {
       const speedPreset = Rules.getSpeedPreset(state.speedPreset);
+      if (state.ball && state.ball.swapFlashTimer > 0) {
+        state.ball.swapFlashTimer = Math.max(0, state.ball.swapFlashTimer - dt);
+      }
       if (state.keys.left) {
         state.ball.x = clamp(state.ball.x - PHYSICS.AIM_MOVE_SPEED * dt, -PHYSICS.AIM_LIMIT_X, PHYSICS.AIM_LIMIT_X);
       } else if (state.keys.right) {
@@ -946,39 +1241,65 @@
         }
       }
     } else if (state.phase === "TITLE") {
-      state.ball.x = Math.sin(state.time * 1.2) * 0.45;
+      state.ball.x = Math.sin(state.time * 1.45) * 0.55;
       PinAI.updatePreRollPins(state, dt);
     }
   }
 
   // ==================== EVENT WIRING ====================
   Input.attachInput(canvas, state, {
-    onStart: startNewGame,
-    onRestart: startNewGame,
+    onStart: () => startNewGame(false),
+    onRestart: () => startNewGame(false),
     onBeginCharge: beginCharge,
     onReleaseBall: releaseBall,
+    onSelectBallType: (typeId) => selectBallType(typeId, true),
     onTogglePause: () => setPaused(!state.paused),
     onCancelCharge: () => {
-      setHint("마우스·터치 또는 ← → 조준 · 클릭/Space 홀드 후 떼서 투구!");
+      setHint(I18n.t("hintAim"));
     },
     onInterrupt: (reason) => {
       sound.stopRollLoop();
       voiceEngine.stop();
-      if ((reason === "blur" || reason === "hidden") && state.phase !== "TITLE" && state.phase !== "GAMEOVER") {
+      if ((reason === "blur" || reason === "hidden") && !state.onlineMode && state.phase !== "TITLE" && state.phase !== "GAMEOVER") {
         setPaused(true);
       }
     },
   });
 
-  startBtn.addEventListener("click", startNewGame);
-  playAgainBtn.addEventListener("click", startNewGame);
-  restartBtn.addEventListener("click", startNewGame);
+  startBtn.addEventListener("click", () => startNewGame(false));
+  playAgainBtn.addEventListener("click", () => startNewGame(false));
+  restartBtn.addEventListener("click", () => {
+    if (state.onlineMode) openTitleMenu();
+    else startNewGame(false);
+  });
   pauseBtn.addEventListener("click", () => setPaused(!state.paused));
   resumeBtn.addEventListener("click", () => setPaused(false));
-  pauseRestartBtn.addEventListener("click", startNewGame);
+  pauseRestartBtn.addEventListener("click", () => startNewGame(false));
   pauseMenuBtn.addEventListener("click", openTitleMenu);
   resultMenuBtn.addEventListener("click", openTitleMenu);
 
+  // Language toggle (EN / KO)
+  if (langBtn) {
+    langBtn.addEventListener("click", () => {
+      const next = I18n.getLang() === "en" ? "ko" : "en";
+      I18n.setLang(next);
+      Storage.saveLanguage(next);
+      applyI18nToDom();
+      sound.playUiClick();
+    });
+  }
+
+  // BGM toggle
+  if (bgmBtn) {
+    bgmBtn.addEventListener("click", () => {
+      const on = sound.toggleBgm();
+      Storage.saveBgmEnabled(on);
+      syncSoundButton();
+      sound.playUiClick();
+    });
+  }
+
+  // Master SFX toggle
   soundBtn.addEventListener("click", () => {
     const on = sound.toggle();
     voiceEngine.setEnabled(on);
@@ -986,8 +1307,136 @@
     syncSoundButton();
     if (on) {
       voiceEngine.unlock();
+      if (state.phase !== "TITLE" && !state.paused) sound.startBgm();
       sound.playUiClick();
     }
+  });
+
+  // 3-Ball Arsenal Dock buttons
+  ballTypeButtons.forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectBallType(btn.getAttribute("data-ball-type"), true);
+    });
+  });
+
+  // Sidebar Tabs
+  sideTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      const target = tab.getAttribute("data-side-tab");
+      sideTabs.forEach((t) => {
+        const active = t === tab;
+        t.classList.toggle("active", active);
+        t.setAttribute("aria-selected", String(active));
+      });
+      sideTabPanes.forEach((pane) => {
+        pane.classList.toggle("active", pane.getAttribute("data-tab-pane") === target);
+      });
+      sound.playUiClick();
+    });
+  });
+
+  // Online 1v1 Lobby Wiring
+  function openMultiplayerLobby(prefillCode = "") {
+    sound.init();
+    sound.playUiClick();
+    startOverlayEl.classList.remove("active");
+    resultOverlayEl.classList.remove("active");
+    if (multiplayerOverlayEl) multiplayerOverlayEl.classList.add("active");
+    if (mpRoomBox) mpRoomBox.hidden = true;
+    if (mpStatusText) mpStatusText.textContent = I18n.t("mpStatusIdle");
+    if (prefillCode && mpCodeInput) {
+      mpCodeInput.value = Multiplayer.normalizeRoomCode(prefillCode);
+    }
+  }
+
+  if (onlineBtn) {
+    onlineBtn.addEventListener("click", () => openMultiplayerLobby());
+  }
+  if (mpCancelBtn) {
+    mpCancelBtn.addEventListener("click", () => {
+      if (mpClient) mpClient.disconnect(true);
+      if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
+      startOverlayEl.classList.add("active");
+      sound.playUiClick();
+    });
+  }
+  if (mpNameInput) {
+    mpNameInput.addEventListener("input", () => Storage.savePlayerName(mpNameInput.value));
+  }
+  if (mpCreateBtn && mpClient) {
+    mpCreateBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      const name = mpNameInput ? mpNameInput.value : "Bowler";
+      const code = mpClient.createRoom(name);
+      if (mpRoomCodeVal) mpRoomCodeVal.textContent = code;
+      if (mpRoomBox) mpRoomBox.hidden = false;
+    });
+  }
+  if (mpJoinBtn && mpClient) {
+    mpJoinBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      const name = mpNameInput ? mpNameInput.value : "Bowler";
+      const code = mpCodeInput ? mpCodeInput.value : "";
+      if (mpRoomBox) mpRoomBox.hidden = true;
+      mpClient.joinRoom(code, name);
+    });
+  }
+  if (mpQuickBtn && mpClient) {
+    mpQuickBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      const name = mpNameInput ? mpNameInput.value : "Bowler";
+      if (mpRoomBox) mpRoomBox.hidden = true;
+      mpClient.quickMatch(name);
+    });
+  }
+  if (mpCopyCodeBtn) {
+    mpCopyCodeBtn.addEventListener("click", () => {
+      const code = mpRoomCodeVal ? mpRoomCodeVal.textContent : "";
+      if (navigator.clipboard && code) navigator.clipboard.writeText(code).catch(() => {});
+      mpCopyCodeBtn.textContent = I18n.t("mpCopied");
+      setTimeout(() => (mpCopyCodeBtn.textContent = I18n.t("mpCopyCode")), 1400);
+    });
+  }
+  if (mpCopyLinkBtn) {
+    mpCopyLinkBtn.addEventListener("click", () => {
+      const code = mpRoomCodeVal ? mpRoomCodeVal.textContent : "";
+      const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
+      if (navigator.clipboard && code) navigator.clipboard.writeText(url).catch(() => {});
+      mpCopyLinkBtn.textContent = I18n.t("mpCopied");
+      setTimeout(() => (mpCopyLinkBtn.textContent = I18n.t("mpCopyLink")), 1400);
+    });
+  }
+  if (leaveRoomBtn) {
+    leaveRoomBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      openTitleMenu();
+    });
+  }
+  if (rematchBtn && mpClient) {
+    rematchBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      rematchBtn.disabled = true;
+      rematchBtn.textContent = I18n.t("mpRematchWaiting");
+      mpClient.requestRematch();
+    });
+  }
+  emoteButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const emoji = btn.getAttribute("data-emote");
+      if (mpClient && mpClient.connected) {
+        mpClient.sendEmote(emoji);
+        state.floatingEmotes.push({
+          emoji,
+          x: Config.CANVAS.WIDTH - 90,
+          y: 420,
+          phase: Math.random() * Math.PI * 2,
+          life: 1.4,
+          maxLife: 1.4,
+        });
+        sound.playUiClick();
+      }
+    });
   });
 
   // Speed preset buttons
@@ -1014,7 +1463,7 @@
     });
   });
 
-  // Stress-relief stationary pin mode toggles (synced across Start screen & Sidebar)
+  // Stress-relief stationary pin mode toggles
   stressFreeChecks.forEach((chk) => {
     chk.addEventListener("change", () => {
       state.stressFreeMode = chk.checked;
@@ -1022,11 +1471,7 @@
       syncOptionControls();
       updateHud();
       sound.playUiClick();
-      setCommentary(
-        state.stressFreeMode
-          ? "🧘 스트레스 해소 모드 ON! 이제 볼링핀이 도망치지 않고 가만히 서 있습니다!"
-          : "🏃 도망핀 모드 ON! 핀들이 다시 공을 피해 이리저리 도망칩니다!"
-      );
+      setCommentary(state.stressFreeMode ? I18n.t("commentStressOn") : I18n.t("commentStressOff"));
     });
   });
 
@@ -1048,7 +1493,7 @@
     btn.addEventListener("click", () => {
       applyFacePreset("default");
       sound.playUiClick();
-      setCommentary("핀 머리를 기본 캐릭터 얼굴로 되돌렸습니다.");
+      setCommentary(I18n.t("commentFaceReset"));
     });
   });
 
@@ -1057,7 +1502,7 @@
       const presetId = btn.getAttribute("data-face-preset");
       applyFacePreset(presetId);
       sound.playUiClick();
-      setCommentary("1클릭 핀 얼굴 프리셋이 바로 적용되었습니다!");
+      setCommentary(I18n.t("commentPresetOn"));
     });
   });
 
@@ -1065,18 +1510,14 @@
     shareCardBtn.addEventListener("click", async () => {
       sound.playUiClick();
       shareCardBtn.disabled = true;
-      shareCardBtn.textContent = "🎨 결과 카드 생성 중...";
+      shareCardBtn.textContent = I18n.t("shareCreating");
       const res = await ShareCard.shareOrDownloadResultCard(state);
-      if (res === "shared") {
-        shareCardBtn.textContent = "✅ 공유 완료!";
-      } else if (res === "downloaded") {
-        shareCardBtn.textContent = "✅ PNG 이미지 저장 완료!";
-      } else {
-        shareCardBtn.textContent = "📸 결과 카드 이미지 저장 / 공유";
-      }
+      if (res === "shared") shareCardBtn.textContent = I18n.t("shareDone");
+      else if (res === "downloaded") shareCardBtn.textContent = I18n.t("shareSaved");
+      else shareCardBtn.textContent = I18n.t("shareCardBtn");
       setTimeout(() => {
         shareCardBtn.disabled = false;
-        shareCardBtn.textContent = "📸 결과 카드 이미지 저장 / 공유";
+        shareCardBtn.textContent = I18n.t("shareCardBtn");
       }, 1800);
     });
   }
@@ -1090,10 +1531,18 @@
     });
   });
 
-  // Keep canvas DPR crisp on window resize
   window.addEventListener("resize", () => {
     renderer.syncResolution();
   });
+
+  // Auto-open Online Lobby if launched via ?room=XXXX invite link
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const inviteRoom = params.get("room");
+    if (inviteRoom && Multiplayer) {
+      openMultiplayerLobby(inviteRoom);
+    }
+  } catch (_) {}
 
   // Main animation loop
   let lastTs = performance.now();
@@ -1109,7 +1558,6 @@
   // Initial UI sync & kick-off
   syncSoundButton();
   syncOptionControls();
-  renderHallOfFame(topScoresCache);
-  updateHud();
+  applyI18nToDom();
   requestAnimationFrame(loop);
 })();

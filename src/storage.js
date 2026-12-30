@@ -50,11 +50,20 @@
     const rawSound = safeGet(KEYS.SOUND_ENABLED, "true", customStore);
     const soundEnabled = rawSound !== "false";
 
+    const rawBgm = safeGet(KEYS.BGM_ENABLED, "true", customStore);
+    const bgmEnabled = rawBgm !== "false";
+
+    const rawLang = safeGet(KEYS.LANGUAGE, "en", customStore);
+    const language = rawLang === "ko" ? "ko" : "en";
+
     const rawSpeed = safeGet(KEYS.SPEED_PRESET, "normal", customStore);
     const speedPreset = Config.SPEED_PRESETS[rawSpeed] ? rawSpeed : "normal";
 
     const rawSkin = safeGet(KEYS.BALL_SKIN, "neonBlue", customStore);
     const ballSkin = Config.BALL_SKINS[rawSkin] ? rawSkin : "neonBlue";
+
+    const rawBallType = safeGet(KEYS.BALL_TYPE, "curve", customStore);
+    const ballType = Config.BALL_TYPES[rawBallType] ? rawBallType : "curve";
 
     const rawStress = safeGet(KEYS.STRESS_FREE, "false", customStore);
     const stressFreeMode = rawStress === "true";
@@ -63,17 +72,22 @@
     const rawFaceTarget = safeGet(KEYS.PIN_FACE_TARGET, "all", customStore);
     const pinFaceTarget = rawFaceTarget === "heavy" ? "heavy" : "all";
     const pinFacePreset = safeGet(KEYS.PIN_FACE_PRESET, "default", customStore) || "default";
+    const playerName = safeGet(KEYS.PLAYER_NAME, "", customStore) || "";
     const topScores = loadTopScores(customStore);
 
     return {
       bestScore,
       soundEnabled,
+      bgmEnabled,
+      language,
       speedPreset,
       ballSkin,
+      ballType,
       stressFreeMode,
       pinFaceData,
       pinFaceTarget,
       pinFacePreset,
+      playerName,
       topScores,
     };
   }
@@ -98,8 +112,8 @@
       rank: String(entry.rank || "C"),
       pins: Math.max(0, Math.floor(Number(entry.pins) || 0)),
       strikes: Math.max(0, Math.floor(Number(entry.strikes) || 0)),
-      mode: entry.stressFreeMode ? "고정" : "도망",
-      date: entry.date || new Date().toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }),
+      mode: entry.modeLabel || (entry.stressFreeMode ? "Frozen" : "Runaway"),
+      date: entry.date || new Date().toLocaleDateString("en-US", { month: "numeric", day: "numeric" }),
     };
     const next = existing
       .concat([cleanEntry])
@@ -122,6 +136,14 @@
     return safeSet(KEYS.SOUND_ENABLED, enabled ? "true" : "false", customStore);
   }
 
+  function saveBgmEnabled(enabled, customStore) {
+    return safeSet(KEYS.BGM_ENABLED, enabled ? "true" : "false", customStore);
+  }
+
+  function saveLanguage(lang, customStore) {
+    return safeSet(KEYS.LANGUAGE, lang === "ko" ? "ko" : "en", customStore);
+  }
+
   function saveSpeedPreset(speedId, customStore) {
     if (!Config.SPEED_PRESETS[speedId]) return false;
     return safeSet(KEYS.SPEED_PRESET, speedId, customStore);
@@ -132,8 +154,17 @@
     return safeSet(KEYS.BALL_SKIN, skinId, customStore);
   }
 
+  function saveBallType(ballType, customStore) {
+    if (!Config.BALL_TYPES[ballType]) return false;
+    return safeSet(KEYS.BALL_TYPE, ballType, customStore);
+  }
+
   function saveStressFreeMode(enabled, customStore) {
     return safeSet(KEYS.STRESS_FREE, enabled ? "true" : "false", customStore);
+  }
+
+  function savePlayerName(name, customStore) {
+    return safeSet(KEYS.PLAYER_NAME, String(name || "").slice(0, 16), customStore);
   }
 
   function savePinFace(dataUrl, target, customStore) {
@@ -151,9 +182,13 @@
     recordTopScore,
     saveBestScore,
     saveSoundEnabled,
+    saveBgmEnabled,
+    saveLanguage,
     saveSpeedPreset,
     saveBallSkin,
+    saveBallType,
     saveStressFreeMode,
+    savePlayerName,
     savePinFace,
     savePinFacePreset,
   };

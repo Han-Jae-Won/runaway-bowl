@@ -1,15 +1,23 @@
-// Bowling pin personalities & evasion AI (including Stress-Relief stationary mode)
+// Bowling pin personalities & evasion AI (bilingual quotes + Stress-Relief stationary mode)
 (function (root, factory) {
   const Config = root.RunawayConfig || (typeof require !== "undefined" ? require("./config.js") : null);
   const Rules = root.RunawayRules || (typeof require !== "undefined" ? require("./rules.js") : null);
-  const exported = factory(Config, Rules);
+  const I18n = root.RunawayI18n || (typeof require !== "undefined" ? require("./i18n.js") : null);
+  const exported = factory(Config, Rules, I18n);
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;
   }
   root.RunawayPinAI = exported;
-})(typeof globalThis !== "undefined" ? globalThis : window, function (Config, Rules) {
+})(typeof globalThis !== "undefined" ? globalThis : window, function (Config, Rules, I18n) {
   const { PHYSICS, PIN_META } = Config;
   const { clamp, randRange, pick, damp } = Rules;
+
+  function getQuotes(key, fallback) {
+    if (I18n && I18n.getBundle().pinQuotes && I18n.getBundle().pinQuotes[key]) {
+      return I18n.getBundle().pinQuotes[key];
+    }
+    return fallback;
+  }
 
   function pinSay(pin, text, duration = 1.15) {
     pin.speech = text;
@@ -37,6 +45,13 @@
     for (const pin of state.pins) {
       if (pin.state === "knocked") continue;
 
+      // Drop ambush pins smoothly down onto the lane
+      if (pin.z > 0 && pin.isAmbush) {
+        pin.vz -= PHYSICS.PIN_GRAVITY * dt;
+        pin.z = Math.max(0, pin.z + pin.vz * dt);
+        if (pin.z === 0) pin.vz = 0;
+      }
+
       const xDist = Math.abs(pin.x - ballX);
       const targeted = Math.max(0, 1 - xDist / 0.55);
       pin.tremble = fearBase * (0.45 + targeted * 1.1);
@@ -45,20 +60,22 @@
       pin.telegraphTimer = 0;
 
       if (stationary) {
-        // Stress-relief mode: pins stay strictly planted at home coordinates!
         pin.x += (pin.homeX - pin.x) * Math.min(1, dt * 8);
         pin.y += (pin.homeY - pin.y) * Math.min(1, dt * 8);
-        pin.z = 0;
+        if (!pin.isAmbush) pin.z = 0;
       } else if (pin.type === "coward") {
         const pushDir = pin.x >= ballX ? 1 : -1;
         const targetX = clamp(pin.homeX + pushDir * targeted * 0.075, -0.88, 0.88);
         pin.x += (targetX - pin.x) * Math.min(1, dt * 3.5);
         pin.hopPhase += dt * (isCharging ? 16 : 7);
-        pin.z = isCharging && targeted > 0.35 ? Math.abs(Math.sin(pin.hopPhase)) * 0.025 : 0;
+        if (!pin.isAmbush || pin.z <= 0.01) {
+          pin.z = isCharging && targeted > 0.35 ? Math.abs(Math.sin(pin.hopPhase)) * 0.025 : 0;
+        }
       } else if (pin.type === "sprinter") {
-        // Small fast sprinter nervously bounces in place ready to bolt
         pin.hopPhase += dt * (isCharging ? 22 : 12);
-        pin.z = Math.abs(Math.sin(pin.hopPhase)) * (isCharging ? 0.032 : 0.014);
+        if (!pin.isAmbush || pin.z <= 0.01) {
+          pin.z = Math.abs(Math.sin(pin.hopPhase)) * (isCharging ? 0.032 : 0.014);
+        }
       } else if (pin.type === "cluster" && clusterPins.length > 1) {
         const huddleTargetX = pin.homeX + (cx - pin.homeX) * 0.24;
         const huddleTargetY = pin.homeY + (cy - pin.homeY) * 0.2;
@@ -83,8 +100,8 @@
           const speakingCount = state.pins.filter((p) => p.speechTimer > 0).length;
           if (speakingCount < 2 && (targeted > 0.3 || Math.random() < 0.3)) {
             const quotes = stationary
-              ? ["살려주세요!", "움직일 수가 없어!", "제발 살살...", "어어 온다!"]
-              : PIN_META[pin.type].preQuotes;
+              ? getQuotes("stationary", ["Help!!", "I'm stuck!"])
+              : getQuotes(`${pin.type}Pre`, PIN_META[pin.type].preQuotes);
             pinSay(pin, pick(quotes), 1.15);
           }
         }
@@ -100,7 +117,6 @@
     const stationary = Boolean(state.stressFreeMode);
     const standingClusters = state.pins.filter((p) => p.type === "cluster" && p.state !== "knocked");
 
-    // Cluster centroid & shared scatter check (disabled in stationary stress-relief mode)
     let clCx = 0;
     let clCy = 0;
     let shouldScatterAll = false;
@@ -121,7 +137,9 @@
 
     if (shouldScatterAll) {
       if (callbacks.onPinPanic) callbacks.onPinPanic("cluster");
-      if (callbacks.onCommentary) callbacks.onCommentary("뭉치기 핀들이 막판에 사방으로 산개합니다!!");
+      if (callbacks.onCommentary) {
+        callbacks.onCommentary(I18n ? I18n.t("commentClusterScatter") : "뭉치기 핀들이 막판에 사방으로 산개합니다!!");
+      }
       standingClusters.forEach((cp, idx) => {
         cp.scatterTriggered = true;
         cp.state = "reacting";
@@ -143,7 +161,7 @@
         cp.vy = (dy * 0.45 + 0.16) * spd;
         cp.vz = 0.36;
         if (callbacks.onSpawnParticles) callbacks.onSpawnParticles(cp.x, cp.y, 0.02, 6, "#38bdff", 0.35, 3.5);
-        if (idx === 0) pinSay(cp, pick(PIN_META.cluster.reactQuotes), 1.0);
+        if (idx === 0) pinSay(cp, pick(getQuotes("clusterReact", PIN_META.cluster.reactQuotes)), 1.0);
       });
     }
 
@@ -179,23 +197,20 @@
           pin.state = "celebrating";
           pin.vz = randRange(0.2, 0.35);
           if (Math.random() < 0.35) {
-            pinSay(pin, pick(["ㅋㅋㅋ", "휴 살았다!", "도랑행~", "메롱~"]), 1.3);
+            pinSay(pin, pick(getQuotes("gutterTaunt", ["LOL!", "Safe!"])), 1.3);
           }
         }
       } else if (stationary) {
-        // Stress-relief mode: pins remain completely stationary and braced!
         pin.vx *= celebrateDecay;
         pin.vy *= celebrateDecay;
         pin.telegraphDir = 0;
       } else if (pin.type === "sprinter") {
-        // Small & fast sprinter: short telegraph then rapid sidestep dash!
         const triggerDist = 0.48 + (pin.reactWindowBoost || 0);
         if (!pin.reacted && ball.y > 0.16 && dy > 0.05 && dy < triggerDist && absDx < 0.5) {
           let dashDir = dxPred >= 0 ? 1 : -1;
           if (pin.x > 0.62) dashDir = -1;
           else if (pin.x < -0.62) dashDir = 1;
 
-          // Telegraph briefly before bolting so player can read & counter-curve
           if (pin.telegraphDir === 0) {
             pin.telegraphDir = dashDir;
             pin.telegraphTimer = 0.16;
@@ -207,7 +222,7 @@
             pin.vy = randRange(-0.08, 0.08);
             pin.vz = 0.44;
             if (callbacks.onPinPanic) callbacks.onPinPanic("coward");
-            pinSay(pin, pick(PIN_META.sprinter.reactQuotes), 0.85);
+            pinSay(pin, pick(getQuotes("sprinterReact", PIN_META.sprinter.reactQuotes)), 0.85);
             if (callbacks.onSpawnParticles) callbacks.onSpawnParticles(pin.x, pin.y, 0.01, 7, "#66f598", 0.4, 3);
           }
         } else if (pin.state === "reacting") {
@@ -241,7 +256,7 @@
             pin.vy = randRange(-0.06, 0.12);
             pin.vz = 0.56;
             if (callbacks.onPinPanic) callbacks.onPinPanic("coward");
-            pinSay(pin, pick(PIN_META.coward.reactQuotes), 0.9);
+            pinSay(pin, pick(getQuotes("cowardReact", PIN_META.coward.reactQuotes)), 0.9);
             if (callbacks.onSpawnParticles) callbacks.onSpawnParticles(pin.x, pin.y, 0.01, 7, "#ffd23f", 0.35, 3.5);
           }
         } else if (pin.state === "reacting") {
@@ -251,7 +266,7 @@
             pin.stateTimer = 0.65;
             pin.vx *= 0.25;
             pin.vy *= 0.25;
-            if (Math.random() < 0.45) pinSay(pin, pick(PIN_META.coward.recoverQuotes), 0.8);
+            if (Math.random() < 0.45) pinSay(pin, pick(getQuotes("cowardRecover", PIN_META.coward.recoverQuotes)), 0.8);
           }
         } else if (pin.state === "recovering") {
           pin.stateTimer -= dt;
@@ -278,7 +293,7 @@
           if (!pin.reacted) {
             pin.reacted = true;
             if (callbacks.onPinPanic) callbacks.onPinPanic("heavy");
-            pinSay(pin, pick(PIN_META.heavy.reactQuotes), 1.0);
+            pinSay(pin, pick(getQuotes("heavyReact", PIN_META.heavy.reactQuotes)), 1.0);
           }
           const slightAway = absDx < 0.3 ? (dxPred >= 0 ? 1 : -1) * 0.12 : 0;
           const targetVy = 0.24 * effSpeed;
@@ -297,14 +312,24 @@
           pin.vy = 0.08;
           pin.vz = 0.24;
           if (callbacks.onPinPanic) callbacks.onPinPanic("normal");
-          if (Math.random() < 0.55) pinSay(pin, pick(PIN_META.normal.reactQuotes), 0.9);
+          if (Math.random() < 0.55) pinSay(pin, pick(getQuotes("normalReact", PIN_META.normal.reactQuotes)), 0.9);
         } else if (pin.reacted) {
           pin.vx *= Math.pow(0.35, dt);
           pin.vy *= Math.pow(0.35, dt);
         }
       }
 
-      // Integrate standing pin position & gravity
+      // Ricochet ball subtle magnetic pull on fleeing pins when nearby!
+      const bt = Rules.getBallType(ball.ballType);
+      if (!ball.inGutter && bt.magnetPull > 0) {
+        const mdx = ball.x - pin.x;
+        const mdy = ball.y - pin.y;
+        const mdist = Math.hypot(mdx, mdy);
+        if (mdist > 0.08 && mdist < 0.46) {
+          pin.vx += (mdx / mdist) * bt.magnetPull * dt;
+        }
+      }
+
       pin.x += pin.vx * dt;
       pin.y += pin.vy * dt;
 
@@ -321,7 +346,6 @@
         pin.tiltX += (clamp(pin.vx * 0.32, -0.35, 0.35) - pin.tiltX) * Math.min(1, dt * 10);
       }
 
-      // Keep standing pins inside lane boundaries
       if (pin.x < -0.9) {
         pin.x = -0.9;
         pin.vx = Math.abs(pin.vx) * 0.45;
