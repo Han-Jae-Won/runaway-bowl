@@ -1,4 +1,4 @@
-// Main orchestrator for RUNAWAY BOWL v3.0 (Bilingual EN/KO + 3 Ball Arsenal + Lane Gadgets + Serverless Online 1v1)
+// Main orchestrator for RUNAWAY BOWL v3.1 (4-Scene Live In-Game Intro + Bilingual EN/KO + 3 Ball Arsenal + Lane Gadgets + Synthwave BGM)
 (function () {
   const I18n = window.RunawayI18n;
   const Config = window.RunawayConfig;
@@ -10,14 +10,13 @@
   const Input = window.RunawayInput;
   const FacePresets = window.RunawayFacePresets;
   const ShareCard = window.RunawayShareCard;
-  const Multiplayer = window.RunawayMultiplayer;
+  const Intro = window.RunawayIntro;
 
   const { GAME, PHYSICS, PIN_META } = Config;
   const { clamp, randRange, pick, screenToLaneX } = Rules;
 
   // DOM Elements
   const canvas = document.getElementById("gameCanvas");
-  const rivalMiniCanvas = document.getElementById("rivalMiniCanvas");
   const throwsTrackEl = document.getElementById("throwsTrack");
   const scoreValueEl = document.getElementById("scoreValue");
   const bestScoreValueEl = document.getElementById("bestScoreValue");
@@ -26,19 +25,21 @@
   const remainingPinsTextEl = document.getElementById("remainingPinsText");
   const commentaryTextEl = document.getElementById("commentaryText");
   const phaseHintEl = document.getElementById("phaseHint");
+  const ballTypeBarEl = document.getElementById("ballTypeBar");
+  const hudBottomEl = document.getElementById("hudBottom");
 
   // Overlays & core action buttons
   const startOverlayEl = document.getElementById("startOverlay");
-  const multiplayerOverlayEl = document.getElementById("multiplayerOverlay");
   const pauseOverlayEl = document.getElementById("pauseOverlay");
   const resultOverlayEl = document.getElementById("resultOverlay");
   const startBtn = document.getElementById("startBtn");
-  const onlineBtn = document.getElementById("onlineBtn");
+  const customizeToggleBtn = document.getElementById("customizeToggleBtn");
+  const customizePanelEl = document.getElementById("customizePanel");
+  const introBtn = document.getElementById("introBtn");
   const resumeBtn = document.getElementById("resumeBtn");
   const pauseRestartBtn = document.getElementById("pauseRestartBtn");
   const pauseMenuBtn = document.getElementById("pauseMenuBtn");
   const playAgainBtn = document.getElementById("playAgainBtn");
-  const rematchBtn = document.getElementById("rematchBtn");
   const shareCardBtn = document.getElementById("shareCardBtn");
   const resultMenuBtn = document.getElementById("resultMenuBtn");
   const langBtn = document.getElementById("langBtn");
@@ -52,32 +53,8 @@
   const achToastDescEl = document.getElementById("achToastDesc");
   const hallOfFameListEl = document.getElementById("hallOfFameList");
 
-  // Online 1v1 DOM elements
-  const mpNameInput = document.getElementById("mpNameInput");
-  const mpQuickBtn = document.getElementById("mpQuickBtn");
-  const mpCreateBtn = document.getElementById("mpCreateBtn");
-  const mpBotBtn = document.getElementById("mpBotBtn");
-  const mpCodeInput = document.getElementById("mpCodeInput");
-  const mpJoinBtn = document.getElementById("mpJoinBtn");
-  const mpRoomBox = document.getElementById("mpRoomBox");
-  const mpRoomCodeVal = document.getElementById("mpRoomCodeVal");
-  const mpCopyCodeBtn = document.getElementById("mpCopyCodeBtn");
-  const mpCopyLinkBtn = document.getElementById("mpCopyLinkBtn");
-  const mpStatusText = document.getElementById("mpStatusText");
-  const mpCancelBtn = document.getElementById("mpCancelBtn");
-  const rivalBattleCard = document.getElementById("rivalBattleCard");
-  const leaveRoomBtn = document.getElementById("leaveRoomBtn");
-  const rivalNameLabel = document.getElementById("rivalNameLabel");
-  const vsMyScoreEl = document.getElementById("vsMyScore");
-  const vsRivalScoreEl = document.getElementById("vsRivalScore");
-  const laneVsHudEl = document.getElementById("laneVsHud");
-  const laneMyScoreEl = document.getElementById("laneMyScore");
-  const laneRivalNameEl = document.getElementById("laneRivalName");
-  const laneRivalScoreEl = document.getElementById("laneRivalScore");
-  const resultVersusBannerEl = document.getElementById("resultVersusBanner");
-  const emoteButtons = Array.from(document.querySelectorAll("[data-emote]"));
-
-  // Options controls
+  // Controls & Tabs
+  const chapterButtons = Array.from(document.querySelectorAll("[data-intro-scene]"));
   const ballTypeButtons = Array.from(document.querySelectorAll("[data-ball-type]"));
   const speedButtons = Array.from(document.querySelectorAll("[data-speed]"));
   const skinButtons = Array.from(document.querySelectorAll("[data-skin]"));
@@ -114,6 +91,8 @@
   const voiceEngine = new window.RunawayVoices.CuteVoiceEngine(sound);
   voiceEngine.setEnabled(saved.soundEnabled);
   const renderer = new Renderer(canvas);
+  const introDirector = Intro ? Intro.createIntroDirector() : null;
+
   const state = Rules.createInitialState({
     bestScore: saved.bestScore,
     speedPreset: saved.speedPreset,
@@ -125,14 +104,8 @@
     reducedMotion: reducedMotionQuery ? reducedMotionQuery.matches : false,
   });
 
-  if (mpNameInput) {
-    mpNameInput.value = saved.playerName || `Bowler${Math.floor(10 + Math.random() * 89)}`;
-  }
-
   let topScoresCache = saved.topScores || [];
   let toastTimer = null;
-  let matchRng = Math.random;
-  let mpSyncAccum = 0;
 
   if (reducedMotionQuery && reducedMotionQuery.addEventListener) {
     reducedMotionQuery.addEventListener("change", (ev) => {
@@ -141,6 +114,26 @@
   }
 
   // ==================== BILINGUAL I18N DOM SYNC ====================
+  function syncIntroChapterLabels() {
+    const isKo = I18n.getLang() === "ko";
+    const labels = isKo
+      ? ["1 · 도망핀", "2 · 커브추적", "3 · 3종볼", "4 · 피버폭발"]
+      : ["1 · Runaway", "2 · Curve", "3 · 3-Ball", "4 · Fever"];
+    chapterButtons.forEach((btn, idx) => {
+      if (labels[idx]) btn.textContent = labels[idx];
+    });
+    if (startBtn) {
+      startBtn.textContent = isKo ? "🎳 지금 바로 플레이" : "🎳 PLAY NOW";
+    }
+  }
+
+  function highlightIntroChapter(idx) {
+    chapterButtons.forEach((btn) => {
+      const active = Number(btn.getAttribute("data-intro-scene")) === idx;
+      btn.classList.toggle("active", active);
+    });
+  }
+
   function applyI18nToDom() {
     document.documentElement.lang = I18n.getLang();
     if (langBtn) {
@@ -151,6 +144,8 @@
       const val = I18n.t(key);
       if (typeof val === "string") el.textContent = val;
     });
+    syncIntroChapterLabels();
+
     const pinsBundle = I18n.getBundle().pins || {};
     Object.keys(pinsBundle).forEach((type) => {
       const info = pinsBundle[type];
@@ -161,124 +156,17 @@
       if (tagEl) tagEl.textContent = info.tag;
       if (descEl) descEl.textContent = info.desc;
     });
-    if (mpCodeInput) {
-      mpCodeInput.placeholder = I18n.t("mpCodePlaceholder");
-    }
+
     if (state.phase === "TITLE") {
-      setCommentary(I18n.t("commentGoRun"));
+      setCommentary(
+        I18n.getLang() === "ko"
+          ? "🎬 실제 게임 엔진으로 재생 중인 라이브 인트로! 1~4 챕터로 핵심 특징을 미리 확인해 보세요."
+          : "🎬 Live in-game trailer running right now! Preview all 4 signature features or hit PLAY NOW!"
+      );
       setHint(I18n.t("hintAim"));
     }
     renderHallOfFame(topScoresCache);
     updateHud();
-  }
-
-  // ==================== ONLINE 1v1 MULTIPLAYER CLIENT ====================
-  const mpClient = Multiplayer
-    ? new Multiplayer.OnlineBattleClient({
-        onStatus: (key, arg) => {
-          if (mpStatusText) mpStatusText.textContent = I18n.t(key, arg);
-        },
-        onRoomCode: (code) => {
-          if (mpRoomCodeVal) mpRoomCodeVal.textContent = code;
-          if (mpRoomBox) mpRoomBox.hidden = false;
-        },
-        onMatchStart: (info) => {
-          state.onlineMode = true;
-          state.onlineSeed = info.seed;
-          matchRng = Rules.createSeededRng(info.seed);
-          const rName = info.rivalName || I18n.t("mpRival");
-          if (rivalBattleCard) rivalBattleCard.hidden = false;
-          if (rivalNameLabel) rivalNameLabel.textContent = rName;
-          if (vsRivalScoreEl) vsRivalScoreEl.textContent = "0";
-          if (laneVsHudEl) laneVsHudEl.hidden = false;
-          if (laneRivalNameEl) laneRivalNameEl.textContent = rName;
-          if (laneRivalScoreEl) laneRivalScoreEl.textContent = "0";
-          if (laneMyScoreEl) laneMyScoreEl.textContent = "0";
-          if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
-          Renderer.renderMiniLane(rivalMiniCanvas, null);
-          startNewGame(true);
-        },
-        onRivalState: (snap) => {
-          const rScore = (snap.score || 0).toLocaleString();
-          if (vsRivalScoreEl) vsRivalScoreEl.textContent = rScore;
-          if (laneRivalScoreEl) laneRivalScoreEl.textContent = rScore;
-          Renderer.renderMiniLane(rivalMiniCanvas, snap);
-          if (state.onlineMode && state.phase === "GAMEOVER" && !mpClient.rivalFinished) {
-            renderOnlineMatchVerdict();
-          }
-        },
-        onAttackReceived: (count) => {
-          if (!state.onlineMode || state.phase === "GAMEOVER") return;
-          state.pendingAmbushPins += count;
-          sound.playAmbushAlert();
-          showBanner(I18n.t("bannerAmbushTitle"), I18n.t("bannerAmbushSub"), "#ff5678", 1.5);
-          setCommentary(I18n.t("commentAmbushRecv", count));
-          if (state.phase === "AIMING" || state.phase === "CHARGING") {
-            const added = Rules.spawnAmbushPins(state, state.pendingAmbushPins);
-            state.pendingAmbushPins = 0;
-            added.forEach((p) => spawnParticles(p.x, p.y, 0.25, 10, "#ff5678", 0.6, 4.5));
-            updateHud();
-          }
-        },
-        onEmoteReceived: (emoji) => {
-          state.floatingEmotes.push({
-            emoji,
-            x: randRange(160, Config.CANVAS.WIDTH - 160),
-            y: 360,
-            phase: Math.random() * Math.PI * 2,
-            life: 1.8,
-            maxLife: 1.8,
-          });
-          sound.playUiClick();
-        },
-        onRivalFinished: (rivalScore) => {
-          const formatted = rivalScore.toLocaleString();
-          if (vsRivalScoreEl) vsRivalScoreEl.textContent = formatted;
-          if (laneRivalScoreEl) laneRivalScoreEl.textContent = formatted;
-          if (state.onlineMode && state.phase === "GAMEOVER") {
-            renderOnlineMatchVerdict();
-          }
-        },
-        onRivalRematch: () => {
-          if (rematchBtn && !mpClient.localRematch) {
-            rematchBtn.textContent = `${I18n.t("mpRematchBtn")} (1/2)`;
-          }
-        },
-        onDisconnected: () => {
-          if (state.onlineMode) {
-            setCommentary(I18n.t("mpStatusDisconnected"));
-            if (mpStatusText) mpStatusText.textContent = I18n.t("mpStatusDisconnected");
-            if (rematchBtn) rematchBtn.hidden = true;
-          }
-        },
-      })
-    : null;
-
-  function renderOnlineMatchVerdict() {
-    if (!state.onlineMode || !mpClient || !resultVersusBannerEl) return;
-    resultVersusBannerEl.hidden = false;
-    const myScore = state.score;
-    const rivalScore = mpClient.rivalFinished
-      ? mpClient.rivalFinalScore
-      : mpClient.rivalSnapshot
-      ? mpClient.rivalSnapshot.score || 0
-      : 0;
-
-    if (!mpClient.rivalFinished) {
-      resultVersusBannerEl.textContent = `${I18n.t("hintOnlineWait")} (${I18n.t("mpYou")} ${myScore.toLocaleString()} vs ${mpClient.rivalName} ${rivalScore.toLocaleString()})`;
-      return;
-    }
-
-    let headline = I18n.t("mpDraw");
-    if (myScore > rivalScore) {
-      headline = I18n.t("mpVictory");
-      const ach = Rules.unlockAchievement(state, "rivalry_win");
-      if (ach) showAchievementToast(ach);
-      spawnConfetti(60);
-    } else if (myScore < rivalScore) {
-      headline = I18n.t("mpDefeat");
-    }
-    resultVersusBannerEl.textContent = `${headline} · ${I18n.t("mpYou")} ${myScore.toLocaleString()} vs ${mpClient.rivalName} ${rivalScore.toLocaleString()}`;
   }
 
   // ==================== CUSTOM PIN HEAD PHOTO LOADER ====================
@@ -392,7 +280,6 @@
       if (state.phase !== "ROLLING") {
         state.ball.ricochetLeft = bt.wallRicochetMax;
       } else if (bt.wallRicochetMax > 0 && state.ball.ricochetLeft === 0 && !state.ball.bouncedThisThrow) {
-        // Allow mid-roll swap into Ricochet ball to gain wall bounces!
         state.ball.ricochetLeft = bt.wallRicochetMax;
       }
       if (playFx && (state.phase === "AIMING" || state.phase === "CHARGING" || state.phase === "ROLLING")) {
@@ -459,7 +346,13 @@
   function syncPauseButton() {
     pauseBtn.textContent = state.paused ? "▶" : "⏸";
     pauseBtn.setAttribute("aria-pressed", String(state.paused));
-    pauseBtn.disabled = state.phase === "TITLE" || state.phase === "GAMEOVER" || state.onlineMode;
+    pauseBtn.disabled = state.phase === "TITLE" || state.phase === "GAMEOVER";
+  }
+
+  function syncPlayDockVisibility() {
+    const inPlay = state.phase !== "TITLE" && state.phase !== "GAMEOVER";
+    if (ballTypeBarEl) ballTypeBarEl.hidden = !inPlay;
+    if (hudBottomEl) hudBottomEl.hidden = !inPlay;
   }
 
   function syncOptionControls() {
@@ -494,15 +387,13 @@
     scoreValueEl.textContent = state.score.toLocaleString();
     bestScoreValueEl.textContent = state.bestScore.toLocaleString();
     rackValueEl.textContent = state.rack;
-    if (vsMyScoreEl) vsMyScoreEl.textContent = state.score.toLocaleString();
-    if (laneMyScoreEl) laneMyScoreEl.textContent = state.score.toLocaleString();
 
     const standing = Rules.getStandingPins(state.pins).length;
     remainingPinsTextEl.textContent = I18n.t("remainingPins", standing, state.pins.length);
 
     const badges = [];
-    if (state.onlineMode) badges.push(I18n.t("mpModeTag"));
-    if (state.feverActive) badges.push("🔥 FEVER x2");
+    if (state.phase === "TITLE") badges.push("🎬 TRAILER");
+    if (state.feverActive && state.phase !== "TITLE") badges.push("🔥 FEVER x2");
     if (state.stressFreeMode) badges.push("🧘 FROZEN");
     if (state.gutterShield) badges.push("🛡️ GUARD");
     modeStatusBadgeEl.textContent = badges.join(" · ");
@@ -551,6 +442,7 @@
     }
 
     syncPauseButton();
+    syncPlayDockVisibility();
   }
 
   function showBanner(text, sub, color = "#ffbe3b", duration = 1.45) {
@@ -639,7 +531,7 @@
   }
 
   function setPaused(paused) {
-    if (state.phase === "TITLE" || state.phase === "GAMEOVER" || state.onlineMode) return;
+    if (state.phase === "TITLE" || state.phase === "GAMEOVER") return;
     state.paused = paused;
     if (paused) {
       sound.stopRollLoop();
@@ -656,43 +548,53 @@
     syncPauseButton();
   }
 
-  function leaveOnlineRoom() {
-    if (mpClient) mpClient.disconnect(true);
-    state.onlineMode = false;
-    state.pendingAmbushPins = 0;
-    matchRng = Math.random;
-    if (rivalBattleCard) rivalBattleCard.hidden = true;
-    if (laneVsHudEl) laneVsHudEl.hidden = true;
-    if (resultVersusBannerEl) resultVersusBannerEl.hidden = true;
-    if (rematchBtn) rematchBtn.hidden = true;
-  }
+  const introCallbacks = {
+    onSceneChange: (idx) => {
+      highlightIntroChapter(idx);
+    },
+    onPopup: addPopup,
+    onShake: triggerShake,
+    onShockwave: spawnShockwave,
+    onConfetti: spawnConfetti,
+    onSpawnParticles: spawnParticles,
+    onCurveSpark: (ball, applied) => {
+      const bt = Rules.getBallType(ball.ballType);
+      state.particles.push({
+        x: ball.x - Math.sign(applied) * 0.04,
+        y: ball.y - 0.02,
+        z: 0.01,
+        vx: -applied * randRange(0.25, 0.65),
+        vy: -randRange(0.1, 0.35),
+        vz: randRange(0.08, 0.25),
+        color: ball.sweetSpot ? "#ffd23f" : bt.accent,
+        size: randRange(2.5, 4.5),
+        life: 0.24,
+        maxLife: 0.24,
+      });
+    },
+  };
 
   function openTitleMenu() {
     clearPendingTimer();
-    leaveOnlineRoom();
     sound.stopRollLoop();
     sound.stopBgm();
     state.paused = false;
     state.phase = "TITLE";
-    state.ball = Rules.createBall(0, state.ballType);
-    state.pins = Rules.createRack(1);
-    const g = Rules.createLaneGadgets(1, 0);
-    state.boostPads = g.boostPads;
-    state.bonusRings = g.bonusRings;
     pauseOverlayEl.classList.remove("active");
     resultOverlayEl.classList.remove("active");
-    if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
     startOverlayEl.classList.add("active");
+    if (customizePanelEl) customizePanelEl.hidden = true;
+    if (introDirector) {
+      introDirector.start(state, introCallbacks);
+    }
     syncOptionControls();
     updateHud();
   }
 
-  function startNewGame(isOnline = false) {
+  function startNewGame() {
     clearPendingTimer();
-    if (!isOnline) {
-      leaveOnlineRoom();
-      matchRng = Math.random;
-    }
+    if (introDirector) introDirector.stop(state);
+
     sound.init();
     sound.stopRollLoop();
     sound.setBgmFever(false);
@@ -718,8 +620,6 @@
     state.kingPinsKnocked = 0;
     state.bankShots = 0;
     state.bossKills = 0;
-    state.pendingAmbushPins = 0;
-    state.attacksSent = 0;
     state.feverMeter = 0;
     state.feverActive = false;
     state.feverThrowsLeft = 0;
@@ -729,8 +629,9 @@
     state.throwCurveUsed = 0;
     state.hadGutter = false;
     state.gutterShield = false;
-    state.shieldPickup = Rules.createShieldPickup(0, false, matchRng);
-    const gadgets = Rules.createLaneGadgets(1, 0, matchRng);
+    state.ballType = saved.ballType || "curve";
+    state.shieldPickup = Rules.createShieldPickup(0, false);
+    const gadgets = Rules.createLaneGadgets(1, 0);
     state.boostPads = gadgets.boostPads;
     state.bonusRings = gadgets.bonusRings;
     state.hitstop = 0;
@@ -745,22 +646,13 @@
     state.shockwaves = [];
     state.popups = [];
     state.trail = [];
-    state.floatingEmotes = [];
-
-    // Online 1v1 always enforces fair Runaway physics & Normal pace!
-    if (state.onlineMode) {
-      state.stressFreeMode = false;
-      state.speedPreset = "normal";
-      syncOptionControls();
-    }
 
     state.ball = Rules.createBall(0, state.ballType);
-    state.pins = Rules.createRack(1, matchRng);
+    state.pins = Rules.createRack(1);
 
     startOverlayEl.classList.remove("active");
     pauseOverlayEl.classList.remove("active");
     resultOverlayEl.classList.remove("active");
-    if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
 
     state.phase = "COUNTDOWN";
     state.countdownStage = 3;
@@ -771,6 +663,7 @@
     const speedLabel = I18n.t(speedKey).replace(/^[^\s]+\s+/, "");
     setCommentary(state.stressFreeMode ? I18n.t("commentStartStress", speedLabel) : I18n.t("commentStartRun", speedLabel));
     setHint(I18n.t("hintCountdown"));
+    syncOptionControls();
     updateHud();
   }
 
@@ -786,7 +679,7 @@
     state.chargeVal = 0.5;
     state.chargeDir = 1;
     state.ball = Rules.createBall(0, state.ballType);
-    state.shieldPickup = Rules.createShieldPickup(state.throwIndex, state.gutterShield, matchRng);
+    state.shieldPickup = Rules.createShieldPickup(state.throwIndex, state.gutterShield);
 
     if (state.feverActive) {
       state.feverThrowsLeft -= 1;
@@ -800,7 +693,7 @@
     if (resetRack) {
       state.rack += 1;
       state.rackThrows = 0;
-      state.pins = Rules.createRack(state.rack, matchRng);
+      state.pins = Rules.createRack(state.rack);
       state.pinsetterTimer = GAME.PINSETTER_DURATION_SEC;
       const theme = Rules.getStageTheme(state.rack);
       showBanner(`RACK ${state.rack}!`, I18n.t("bannerRackSub", theme.name), theme.neonSign, 1.35);
@@ -829,17 +722,9 @@
       setCommentary(I18n.t("commentNextThrow", state.throwIndex + 1, state.pins.length));
     }
 
-    // Spawn fresh lane gadgets for this throw
-    const gadgets = Rules.createLaneGadgets(state.rack, state.throwIndex, matchRng);
+    const gadgets = Rules.createLaneGadgets(state.rack, state.throwIndex);
     state.boostPads = gadgets.boostPads;
     state.bonusRings = gadgets.bonusRings;
-
-    // Drop any queued Online 1v1 Rival Ambush pins!
-    if (state.pendingAmbushPins > 0) {
-      const added = Rules.spawnAmbushPins(state, state.pendingAmbushPins);
-      state.pendingAmbushPins = 0;
-      added.forEach((p) => spawnParticles(p.x, p.y, 0.25, 10, "#ff5678", 0.6, 4.5));
-    }
 
     state.phase = "AIMING";
     setHint(I18n.t("hintAim"));
@@ -860,7 +745,7 @@
       pins: state.totalPinsKnocked,
       strikes: state.strikes,
       stressFreeMode: state.stressFreeMode,
-      modeLabel: state.onlineMode ? "1v1" : state.stressFreeMode ? I18n.t("modeStress") : I18n.t("modeRunaway"),
+      modeLabel: state.stressFreeMode ? I18n.t("modeStress") : I18n.t("modeRunaway"),
     });
     renderHallOfFame(topScoresCache);
 
@@ -906,21 +791,6 @@
     if (shareCardBtn) {
       shareCardBtn.textContent = I18n.t("shareCardBtn");
       shareCardBtn.disabled = false;
-    }
-
-    if (state.onlineMode && mpClient && mpClient.connected) {
-      mpClient.sendFinished(state.score);
-      renderOnlineMatchVerdict();
-      if (rematchBtn) {
-        rematchBtn.hidden = false;
-        rematchBtn.disabled = false;
-        rematchBtn.textContent = I18n.t("mpRematchBtn");
-      }
-      if (playAgainBtn) playAgainBtn.hidden = true;
-    } else {
-      if (resultVersusBannerEl) resultVersusBannerEl.hidden = true;
-      if (rematchBtn) rematchBtn.hidden = true;
-      if (playAgainBtn) playAgainBtn.hidden = false;
     }
 
     resultOverlayEl.classList.add("active");
@@ -988,13 +858,6 @@
     setCommentary(I18n.t("commentRolled"));
   }
 
-  function sendOnlineAmbush(reason) {
-    if (!state.onlineMode || !mpClient || !mpClient.connected) return;
-    state.attacksSent += 1;
-    mpClient.sendAttack(2, reason);
-    setCommentary(I18n.t("commentAmbushSent"));
-  }
-
   function resolveThrow() {
     const outcome = Rules.resolveThrowOutcome(state);
     Storage.saveBestScore(state.bestScore);
@@ -1009,7 +872,6 @@
         const feverAch = Rules.unlockAchievement(state, "fever_time");
         if (feverAch) showAchievementToast(feverAch);
       }
-      sendOnlineAmbush("strike");
       showBanner(I18n.t("bannerStrikeTitle"), I18n.t("bannerStrikeSub", outcome.bonus), "#ffd23f", 1.65);
       setCommentary(I18n.t("commentStrike", outcome.bonus));
       spawnConfetti(58);
@@ -1060,7 +922,6 @@
     onHeavyBump: () => sound.playHeavyBump(),
     onBoostPad: () => sound.playBoostPad(),
     onBonusRing: () => sound.playBonusRing(),
-    onCombatMilestone: (reason) => sendOnlineAmbush(reason),
     onGutter: () => {
       sound.playGutter();
       sound.playTaunt();
@@ -1107,7 +968,7 @@
     if (state.paused) return;
 
     let dt = rawDt;
-    if (state.slowMoTimer > 0) {
+    if (state.slowMoTimer > 0 && state.phase !== "TITLE") {
       state.slowMoTimer = Math.max(0, state.slowMoTimer - rawDt);
       dt = rawDt * GAME.SLOWMO_TIME_SCALE;
     }
@@ -1139,11 +1000,6 @@
     for (let i = state.shockwaves.length - 1; i >= 0; i--) {
       state.shockwaves[i].life -= rawDt;
       if (state.shockwaves[i].life <= 0) state.shockwaves.splice(i, 1);
-    }
-
-    for (let i = state.floatingEmotes.length - 1; i >= 0; i--) {
-      state.floatingEmotes[i].life -= rawDt;
-      if (state.floatingEmotes[i].life <= 0) state.floatingEmotes.splice(i, 1);
     }
 
     for (let i = state.confetti.length - 1; i >= 0; i--) {
@@ -1178,15 +1034,6 @@
       pop.life -= rawDt;
       pop.z += 0.14 * rawDt;
       if (pop.life <= 0) state.popups.splice(i, 1);
-    }
-
-    // Stream state snapshot at ~15Hz during Online 1v1
-    if (state.onlineMode && mpClient && mpClient.connected) {
-      mpSyncAccum += rawDt;
-      if (mpSyncAccum >= 0.068) {
-        mpSyncAccum = 0;
-        mpClient.sendState(state);
-      }
     }
 
     // Phase logic
@@ -1263,15 +1110,19 @@
         }
       }
     } else if (state.phase === "TITLE") {
-      state.ball.x = Math.sin(state.time * 1.45) * 0.55;
-      PinAI.updatePreRollPins(state, dt);
+      if (introDirector) {
+        introDirector.update(state, rawDt, introCallbacks);
+      } else {
+        state.ball.x = Math.sin(state.time * 1.45) * 0.55;
+        PinAI.updatePreRollPins(state, dt);
+      }
     }
   }
 
   // ==================== EVENT WIRING ====================
   Input.attachInput(canvas, state, {
-    onStart: () => startNewGame(false),
-    onRestart: () => startNewGame(false),
+    onStart: startNewGame,
+    onRestart: startNewGame,
     onBeginCharge: beginCharge,
     onReleaseBall: releaseBall,
     onSelectBallType: (typeId) => selectBallType(typeId, true),
@@ -1282,23 +1133,46 @@
     onInterrupt: (reason) => {
       sound.stopRollLoop();
       voiceEngine.stop();
-      if ((reason === "blur" || reason === "hidden") && !state.onlineMode && state.phase !== "TITLE" && state.phase !== "GAMEOVER") {
+      if ((reason === "blur" || reason === "hidden") && state.phase !== "TITLE" && state.phase !== "GAMEOVER") {
         setPaused(true);
       }
     },
   });
 
-  startBtn.addEventListener("click", () => startNewGame(false));
-  playAgainBtn.addEventListener("click", () => startNewGame(false));
-  restartBtn.addEventListener("click", () => {
-    if (state.onlineMode) openTitleMenu();
-    else startNewGame(false);
-  });
+  startBtn.addEventListener("click", startNewGame);
+  playAgainBtn.addEventListener("click", startNewGame);
+  restartBtn.addEventListener("click", startNewGame);
   pauseBtn.addEventListener("click", () => setPaused(!state.paused));
   resumeBtn.addEventListener("click", () => setPaused(false));
-  pauseRestartBtn.addEventListener("click", () => startNewGame(false));
+  pauseRestartBtn.addEventListener("click", startNewGame);
   pauseMenuBtn.addEventListener("click", openTitleMenu);
   resultMenuBtn.addEventListener("click", openTitleMenu);
+
+  if (introBtn) {
+    introBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      openTitleMenu();
+    });
+  }
+
+  if (customizeToggleBtn && customizePanelEl) {
+    customizeToggleBtn.addEventListener("click", () => {
+      customizePanelEl.hidden = !customizePanelEl.hidden;
+      sound.playUiClick();
+    });
+  }
+
+  // Trailer chapter quick-jump buttons
+  chapterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.getAttribute("data-intro-scene")) || 0;
+      if (introDirector && state.phase === "TITLE") {
+        introDirector.jumpToScene(state, idx, introCallbacks);
+        sound.init();
+        sound.playUiClick();
+      }
+    });
+  });
 
   // Language toggle (EN / KO)
   if (langBtn) {
@@ -1355,128 +1229,6 @@
         pane.classList.toggle("active", pane.getAttribute("data-tab-pane") === target);
       });
       sound.playUiClick();
-    });
-  });
-
-  // Online 1v1 Lobby Wiring
-  function openMultiplayerLobby(prefillCode = "") {
-    sound.init();
-    sound.playUiClick();
-    startOverlayEl.classList.remove("active");
-    resultOverlayEl.classList.remove("active");
-    if (multiplayerOverlayEl) multiplayerOverlayEl.classList.add("active");
-    if (mpRoomBox) mpRoomBox.hidden = true;
-    if (mpStatusText) mpStatusText.textContent = I18n.t("mpStatusIdle");
-    if (prefillCode && mpCodeInput) {
-      mpCodeInput.value = Multiplayer.normalizeRoomCode(prefillCode);
-    }
-  }
-
-  if (onlineBtn) {
-    onlineBtn.addEventListener("click", () => openMultiplayerLobby());
-  }
-  if (mpCancelBtn) {
-    mpCancelBtn.addEventListener("click", () => {
-      if (mpClient) mpClient.disconnect(true);
-      if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
-      startOverlayEl.classList.add("active");
-      sound.playUiClick();
-    });
-  }
-  if (mpNameInput) {
-    mpNameInput.addEventListener("input", () => Storage.savePlayerName(mpNameInput.value));
-  }
-  if (mpCreateBtn && mpClient) {
-    mpCreateBtn.addEventListener("click", () => {
-      sound.playUiClick();
-      const name = mpNameInput ? mpNameInput.value : "Bowler";
-      if (mpRoomBox) mpRoomBox.hidden = true;
-      mpClient.createRoom(name);
-    });
-  }
-  if (mpJoinBtn && mpClient) {
-    const triggerJoin = () => {
-      sound.playUiClick();
-      const name = mpNameInput ? mpNameInput.value : "Bowler";
-      const code = mpCodeInput ? mpCodeInput.value : "";
-      if (mpRoomBox) mpRoomBox.hidden = true;
-      mpClient.joinRoom(code, name);
-    };
-    mpJoinBtn.addEventListener("click", triggerJoin);
-    if (mpCodeInput) {
-      mpCodeInput.addEventListener("input", () => {
-        mpCodeInput.value = Multiplayer.normalizeRoomCode(mpCodeInput.value);
-      });
-      mpCodeInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          triggerJoin();
-        }
-      });
-    }
-  }
-  if (mpQuickBtn && mpClient) {
-    mpQuickBtn.addEventListener("click", () => {
-      sound.playUiClick();
-      const name = mpNameInput ? mpNameInput.value : "Bowler";
-      if (mpRoomBox) mpRoomBox.hidden = true;
-      mpClient.quickMatch(name);
-    });
-  }
-  if (mpBotBtn && mpClient) {
-    mpBotBtn.addEventListener("click", () => {
-      sound.playUiClick();
-      const name = mpNameInput ? mpNameInput.value : "Bowler";
-      if (mpRoomBox) mpRoomBox.hidden = true;
-      mpClient.startBotMatch(name);
-    });
-  }
-  if (mpCopyCodeBtn) {
-    mpCopyCodeBtn.addEventListener("click", () => {
-      const code = mpRoomCodeVal ? mpRoomCodeVal.textContent : "";
-      if (navigator.clipboard && code) navigator.clipboard.writeText(code).catch(() => {});
-      mpCopyCodeBtn.textContent = I18n.t("mpCopied");
-      setTimeout(() => (mpCopyCodeBtn.textContent = I18n.t("mpCopyCode")), 1400);
-    });
-  }
-  if (mpCopyLinkBtn) {
-    mpCopyLinkBtn.addEventListener("click", () => {
-      const code = mpRoomCodeVal ? mpRoomCodeVal.textContent : "";
-      const url = `${window.location.origin}${window.location.pathname}?room=${code}`;
-      if (navigator.clipboard && code) navigator.clipboard.writeText(url).catch(() => {});
-      mpCopyLinkBtn.textContent = I18n.t("mpCopied");
-      setTimeout(() => (mpCopyLinkBtn.textContent = I18n.t("mpCopyLink")), 1400);
-    });
-  }
-  if (leaveRoomBtn) {
-    leaveRoomBtn.addEventListener("click", () => {
-      sound.playUiClick();
-      openTitleMenu();
-    });
-  }
-  if (rematchBtn && mpClient) {
-    rematchBtn.addEventListener("click", () => {
-      sound.playUiClick();
-      rematchBtn.disabled = true;
-      rematchBtn.textContent = I18n.t("mpRematchWaiting");
-      mpClient.requestRematch();
-    });
-  }
-  emoteButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const emoji = btn.getAttribute("data-emote");
-      if (mpClient && mpClient.connected) {
-        mpClient.sendEmote(emoji);
-        state.floatingEmotes.push({
-          emoji,
-          x: Config.CANVAS.WIDTH - 90,
-          y: 420,
-          phase: Math.random() * Math.PI * 2,
-          life: 1.4,
-          maxLife: 1.4,
-        });
-        sound.playUiClick();
-      }
     });
   });
 
@@ -1576,15 +1328,6 @@
     renderer.syncResolution();
   });
 
-  // Auto-open Online Lobby if launched via ?room=XXXX invite link
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const inviteRoom = params.get("room");
-    if (inviteRoom && Multiplayer) {
-      openMultiplayerLobby(inviteRoom);
-    }
-  } catch (_) {}
-
   // Main animation loop
   let lastTs = performance.now();
   function loop(ts) {
@@ -1596,9 +1339,12 @@
     requestAnimationFrame(loop);
   }
 
-  // Initial UI sync & kick-off
+  // Initial UI sync, kick off Live Intro Trailer & animation loop!
   syncSoundButton();
   syncOptionControls();
+  if (introDirector) {
+    introDirector.start(state, introCallbacks);
+  }
   applyI18nToDom();
   requestAnimationFrame(loop);
 })();

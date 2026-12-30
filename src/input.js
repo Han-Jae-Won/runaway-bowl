@@ -136,13 +136,13 @@
       if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = true;
       if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = true;
 
-      if (e.code === "KeyR" && state.phase !== "TITLE" && !state.onlineMode) {
+      if (e.code === "KeyR" && state.phase !== "TITLE") {
         if (callbacks.onRestart) callbacks.onRestart();
         return;
       }
 
       if ((e.code === "Space" || e.code === "Enter") && (state.phase === "TITLE" || state.phase === "GAMEOVER")) {
-        if (!state.onlineMode && callbacks.onStart) callbacks.onStart();
+        if (callbacks.onStart) callbacks.onStart();
         return;
       }
 

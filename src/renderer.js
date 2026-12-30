@@ -1732,21 +1732,88 @@
       });
     }
 
-    drawFloatingEmotes(state) {
-      if (!state.floatingEmotes || state.floatingEmotes.length === 0) return;
+    drawIntroCinematicOverlay(state) {
+      if (state.phase !== "TITLE" || !state.introMeta || !state.introMeta.active) return;
       const ctx = this.ctx;
-      for (const em of state.floatingEmotes) {
-        const alpha = clamp(em.life / em.maxLife, 0, 1);
-        const y = em.y - (1 - alpha) * 110;
-        const x = em.x + Math.sin(state.time * 6 + em.phase) * 14;
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.font = "44px sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(em.emoji, x, y);
-        ctx.restore();
+      const m = state.introMeta;
+
+      ctx.save();
+
+      // Subtle cinema vignette & top letterbox bar
+      ctx.fillStyle = "rgba(6, 9, 20, 0.88)";
+      ctx.fillRect(0, 0, W, 44);
+
+      // 4-segment trailer timeline bar at very top
+      const segGap = 6;
+      const padX = 16;
+      const segW = (W - padX * 2 - segGap * (m.sceneCount - 1)) / m.sceneCount;
+      for (let i = 0; i < m.sceneCount; i++) {
+        const sx = padX + i * (segW + segGap);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+        ctx.beginPath();
+        ctx.roundRect(sx, 8, segW, 4, 2);
+        ctx.fill();
+
+        const fillRatio = i < m.sceneIndex ? 1 : i === m.sceneIndex ? m.sceneProgress : 0;
+        if (fillRatio > 0) {
+          ctx.fillStyle = i === m.sceneIndex ? m.accent : "rgba(255, 255, 255, 0.72)";
+          ctx.beginPath();
+          ctx.roundRect(sx, 8, segW * fillRatio, 4, 2);
+          ctx.fill();
+        }
       }
+
+      // LIVE TRAILER pulsing indicator (left) & Chapter Badge (right)
+      const dotPulse = state.reducedMotion ? 1 : 0.45 + 0.55 * Math.sin(state.time * 7);
+      ctx.fillStyle = `rgba(255, 86, 120, ${dotPulse})`;
+      ctx.beginPath();
+      ctx.arc(24, 28, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#eaf4ff";
+      ctx.font = "900 11px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("LIVE IN-GAME TRAILER", 34, 28.5);
+
+      ctx.fillStyle = m.accent;
+      ctx.textAlign = "right";
+      ctx.fillText(m.badge, W - 16, 28.5);
+
+      // Kinetic Trailer Feature Caption Card positioned cleanly above pin deck
+      const capY = 92;
+      const capAlpha = clamp(m.fadeAlpha, 0, 1);
+      ctx.globalAlpha = capAlpha;
+
+      ctx.fillStyle = "rgba(9, 13, 28, 0.82)";
+      ctx.strokeStyle = m.accent;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = m.accent;
+      ctx.shadowBlur = state.reducedMotion ? 3 : 16;
+      ctx.beginPath();
+      ctx.roundRect(CENTER_X - 275, capY - 34, 550, 68, 16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 22px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(m.title, CENTER_X, capY - 9);
+
+      ctx.fillStyle = "#cfe2ff";
+      ctx.font = "700 13px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.fillText(m.sub, CENTER_X, capY + 16);
+
+      // Smooth dark scene crossfade curtain
+      ctx.globalAlpha = 1;
+      if (m.fadeAlpha < 0.99 && !state.reducedMotion) {
+        ctx.fillStyle = `rgba(6, 9, 20, ${(1 - m.fadeAlpha) * 0.65})`;
+        ctx.fillRect(0, 44, W, H - 44);
+      }
+
+      ctx.restore();
     }
 
     render(state) {
@@ -1754,8 +1821,14 @@
       const ctx = this.ctx;
       ctx.save();
 
-      // Subtle camera zoom punch on Boss KO / Strikes
-      if (state.zoomPunch > 0.001 && !state.reducedMotion) {
+      // Dynamic camera zoom & pan during Live Intro Cinematic OR Boss KO / Strike zoom punch
+      const introCam = state.phase === "TITLE" && state.introMeta && !state.reducedMotion ? state.introMeta : null;
+      if (introCam) {
+        const z = introCam.zoom || 1;
+        ctx.translate(CENTER_X, H * 0.42 + (introCam.panY || 0));
+        ctx.scale(z, z);
+        ctx.translate(-CENTER_X, -H * 0.42);
+      } else if (state.zoomPunch > 0.001 && !state.reducedMotion) {
         const zp = 1 + state.zoomPunch;
         ctx.translate(CENTER_X, H * 0.45);
         ctx.scale(zp, zp);
@@ -1794,89 +1867,17 @@
       this.drawShockwavesAndConfetti(state);
       this.drawParticlesAndPopups(state);
       this.drawPinsetterGate(state);
-      this.drawFloatingEmotes(state);
       this.drawBanner(state);
       this.drawTopProgressBar(state);
       this.drawCountdown(state);
       this.drawSlowMoOverlay(state);
 
       ctx.restore();
+
+      // Render crisp non-zoomed widescreen cinema HUD & caption overlay on top of camera
+      this.drawIntroCinematicOverlay(state);
     }
   }
-
-  // Live Mini-Lane Renderer for Online 1v1 Rival Picture-in-Picture
-  Renderer.renderMiniLane = function (miniCanvas, snapshot) {
-    if (!miniCanvas) return;
-    const mctx = miniCanvas.getContext("2d");
-    const mw = miniCanvas.width;
-    const mh = miniCanvas.height;
-
-    mctx.fillStyle = "#0e1326";
-    mctx.fillRect(0, 0, mw, mh);
-
-    // Mini lane trapezoid
-    mctx.fillStyle = snapshot && snapshot.feverActive ? "#d4864b" : "#c68b52";
-    mctx.beginPath();
-    mctx.moveTo(mw * 0.14, mh * 0.94);
-    mctx.lineTo(mw * 0.86, mh * 0.94);
-    mctx.lineTo(mw * 0.72, mh * 0.1);
-    mctx.lineTo(mw * 0.28, mh * 0.1);
-    mctx.closePath();
-    mctx.fill();
-
-    mctx.strokeStyle = snapshot && snapshot.feverActive ? "#ffd23f" : "#38e8ff";
-    mctx.lineWidth = 2;
-    mctx.stroke();
-
-    if (!snapshot) {
-      mctx.fillStyle = "rgba(255,255,255,0.5)";
-      mctx.font = "700 11px sans-serif";
-      mctx.textAlign = "center";
-      mctx.fillText("LIVE FEED READY", mw * 0.5, mh * 0.52);
-      return;
-    }
-
-    const mapMini = (x, y) => {
-      const cy = clamp(y, 0, 1.05);
-      const halfW = mw * (0.36 - cy * 0.14);
-      return {
-        sx: mw * 0.5 + x * halfW,
-        sy: mh * (0.92 - cy * 0.8),
-      };
-    };
-
-    // Draw Rival Pins
-    (snapshot.pins || []).forEach((p) => {
-      const pt = mapMini(p.x, p.y);
-      mctx.beginPath();
-      mctx.arc(pt.sx, pt.sy, p.k ? 2.5 : 4.2, 0, Math.PI * 2);
-      mctx.fillStyle = p.k ? "rgba(255,255,255,0.22)" : p.g ? "#ffd23f" : "#ffffff";
-      mctx.fill();
-      if (!p.k) {
-        mctx.strokeStyle = "#ff5678";
-        mctx.lineWidth = 1;
-        mctx.stroke();
-      }
-    });
-
-    // Draw Rival Ball
-    if (snapshot.ball) {
-      const bp = mapMini(snapshot.ball.x, snapshot.ball.y);
-      const br = snapshot.ballType === "titan" ? 8 : 6;
-      mctx.beginPath();
-      mctx.arc(bp.sx, bp.sy, br, 0, Math.PI * 2);
-      mctx.fillStyle =
-        snapshot.ballType === "titan"
-          ? "#ff6b35"
-          : snapshot.ballType === "ricochet"
-          ? "#c77dff"
-          : "#38e8ff";
-      mctx.fill();
-      mctx.strokeStyle = "#ffffff";
-      mctx.lineWidth = 1.5;
-      mctx.stroke();
-    }
-  };
 
   return Renderer;
 });

@@ -159,7 +159,6 @@
     strike_ace: { id: "strike_ace", icon: "🎳", title: "퍼펙트 스트라이크", desc: "원샷 올킬 스트라이크 달성!" },
     bank_shot: { id: "bank_shot", icon: "⚡", title: "뱅크샷 달인", desc: "리코셰 벽 반사로 핀 명중!" },
     boss_slayer: { id: "boss_slayer", icon: "👑", title: "보스 슬레이어", desc: "갑옷 보스 킹핀 완전 격파!" },
-    rivalry_win: { id: "rivalry_win", icon: "🌐", title: "1v1 챔피언", desc: "실시간 온라인 1v1 대전 승리!" },
   };
 
   const SPEED_PRESETS = {

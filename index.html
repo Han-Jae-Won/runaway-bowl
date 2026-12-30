@@ -4,13 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>RUNAWAY BOWL — Arcade Bowling Where Pins Run Away!</title>
-  <meta name="description" content="A 2.5D arcade bowling game where mischievous pins run away from your ball! Swap Curve, Titan & Ricochet balls mid-roll or battle rivals in real-time Online 1v1!" />
+  <meta name="description" content="A 2.5D arcade bowling game where mischievous pins run away from your ball! Curve mid-roll, hot-swap Curve/Titan/Ricochet balls, smash Golden King Pins & ignite 2x Fever!" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="RUNAWAY BOWL — Arcade Bowling Showdown" />
-  <meta property="og:description" content="The pins run away! Curve mid-roll, hot-swap 3 arcade balls, and challenge friends in real-time Online 1v1!" />
+  <meta property="og:description" content="The pins run away! Curve mid-roll, swap 3 arcade balls anytime, and smash fleeing pins in 2.5D!" />
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="RUNAWAY BOWL — Arcade Bowling Showdown" />
-  <meta name="twitter:description" content="The pins run away! Curve mid-roll, hot-swap 3 arcade balls, and battle Online 1v1!" />
+  <meta name="twitter:description" content="The pins run away! Curve mid-roll, swap 3 arcade balls anytime, and ignite 2x Fever!" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -41,6 +41,7 @@
       </div>
 
       <div class="top-actions">
+        <button id="introBtn" class="icon-btn" title="Watch Live Intro Trailer" aria-label="Watch Intro Trailer">🎬</button>
         <button id="langBtn" class="icon-btn lang-btn" title="Switch Language (EN / 한국어)" aria-label="Switch Language">EN</button>
         <button id="bgmBtn" class="icon-btn" title="Toggle Arcade Music" aria-label="Toggle Music" aria-pressed="true">🎵</button>
         <button id="soundBtn" class="icon-btn" title="Toggle Sound Effects" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
@@ -57,13 +58,6 @@
           Runaway Bowl arcade game screen. Aim and curve your bowling ball to catch fleeing pins.
         </canvas>
 
-        <!-- Compact On-Canvas Live 1v1 VS Bar (visible on both mobile & desktop!) -->
-        <div class="lane-vs-hud" id="laneVsHud" hidden>
-          <span class="lane-vs-me"><b data-i18n="mpYou">YOU</b> <strong id="laneMyScore">0</strong></span>
-          <span class="lane-vs-badge">⚔️ 1v1</span>
-          <span class="lane-vs-rival"><b id="laneRivalName">RIVAL</b> <strong id="laneRivalScore">0</strong></span>
-        </div>
-
         <!-- Live Achievement Toast -->
         <div class="achievement-toast" id="achievementToast" role="status" aria-live="polite" hidden>
           <span class="ach-icon" id="achToastIcon">🏆</span>
@@ -74,8 +68,8 @@
           </div>
         </div>
 
-        <!-- On-Canvas Hot-Swap 3-Ball Arsenal Dock -->
-        <div class="ball-dock" id="ballTypeBar" role="group" aria-label="Select Bowling Ball Type">
+        <!-- On-Canvas Hot-Swap 3-Ball Arsenal Dock (shown during gameplay) -->
+        <div class="ball-dock" id="ballTypeBar" role="group" aria-label="Select Bowling Ball Type" hidden>
           <button type="button" class="ball-dock-btn active" data-ball-type="curve" aria-pressed="true">
             <span class="ball-dock-key">1</span>
             <span class="ball-dock-icon">🌀</span>
@@ -102,29 +96,29 @@
           </button>
         </div>
 
-        <!-- Bottom Hint HUD -->
-        <div class="hud-bottom" id="hudBottom">
+        <!-- Bottom Hint HUD (shown during gameplay) -->
+        <div class="hud-bottom" id="hudBottom" hidden>
           <div class="hud-chip" id="phaseHint" aria-live="polite">Move / ←→ to Aim · Hold Click or Space to Throw · 1-2-3 Swap Ball!</div>
         </div>
 
-        <!-- Streamlined High-Impact Start Overlay (Zero Scroll!) -->
-        <div class="overlay active" id="startOverlay">
-          <div class="modal-card start-card compact-start">
-            <div class="neon-tag" data-i18n="heroTag">🎳 5-THROW ARCADE BOWLING SHOWDOWN</div>
-            <h2 data-i18n="brandTitle">RUNAWAY BOWL</h2>
-            <p class="one-line-guide" data-i18n="heroGuide">
-              Aim → Hold to Charge → Curve Mid-Roll &amp; Swap Balls (1·2·3) to Outsmart Fleeing Pins!
-            </p>
-
-            <div class="hero-cta-row">
-              <button id="startBtn" class="primary-btn hero-start-btn" data-i18n="playSolo">🎳 PLAY SOLO</button>
-              <button id="onlineBtn" class="online-cta-btn" data-i18n="playOnline">🌐 ONLINE 1v1</button>
+        <!-- Unobstructed Bottom-Docked Live Intro Cinema Title Overlay -->
+        <div class="overlay title-cinema-overlay active" id="startOverlay">
+          <div class="cinema-dock-card">
+            <div class="cinema-chapters" role="group" aria-label="Intro Trailer Scenes">
+              <button type="button" class="chapter-pill active" data-intro-scene="0">1 · Runaway</button>
+              <button type="button" class="chapter-pill" data-intro-scene="1">2 · Curve</button>
+              <button type="button" class="chapter-pill" data-intro-scene="2">3 · 3-Ball</button>
+              <button type="button" class="chapter-pill" data-intro-scene="3">4 · Fever</button>
             </div>
-            <p class="key-note hero-note" data-i18n="heroNote">Press Space / Enter to Play · Live Online 1v1 Ready</p>
 
-            <!-- Collapsible Customize Drawer so Title stays crisp & uncluttered -->
-            <details class="customize-drawer">
-              <summary class="customize-summary" data-i18n="customizeToggle">🎨 Customize Ball, Speed &amp; Pin Faces</summary>
+            <div class="cinema-cta-row">
+              <button id="startBtn" class="primary-btn cinema-play-btn" data-i18n="playSolo">🎳 PLAY NOW</button>
+              <button id="customizeToggleBtn" class="secondary-btn cinema-opt-btn" type="button">⚙</button>
+            </div>
+            <p class="key-note cinema-note" data-i18n="heroNote">Press Space / Enter to Play · Click chapters to preview features</p>
+
+            <!-- Expandable Customize Drawer inside bottom dock -->
+            <div class="cinema-customize-panel" id="customizePanel" hidden>
               <div class="setup-section">
                 <div class="setup-row">
                   <span class="setup-label" data-i18n="speedLabel">Game Pace</span>
@@ -193,45 +187,7 @@
                   </div>
                 </div>
               </div>
-            </details>
-          </div>
-        </div>
-
-        <!-- Real-Time Online 1v1 Lobby Overlay -->
-        <div class="overlay" id="multiplayerOverlay">
-          <div class="modal-card mp-card">
-            <div class="neon-tag">REAL-TIME P2P MULTIPLAYER</div>
-            <h2 data-i18n="mpTitle">🌐 ONLINE 1v1 SHOWDOWN</h2>
-            <p class="subtitle" data-i18n="mpSub">Real-time P2P multiplayer! Same racks, live rival lane &amp; pin ambush attacks.</p>
-
-            <div class="mp-field">
-              <label for="mpNameInput" data-i18n="mpNameLabel">Your Nickname</label>
-              <input id="mpNameInput" type="text" maxlength="16" placeholder="Bowler" autocomplete="off" />
             </div>
-
-            <div class="mp-btn-grid">
-              <button id="mpQuickBtn" class="primary-btn" type="button" data-i18n="mpQuickMatch">⚡ Quick Match (Auto Pair)</button>
-              <button id="mpCreateBtn" class="online-cta-btn" type="button" data-i18n="mpCreateRoom">🏠 Create Room</button>
-            </div>
-
-            <div class="mp-join-row">
-              <input id="mpCodeInput" type="text" maxlength="4" placeholder="4-CHAR CODE" autocomplete="off" />
-              <button id="mpJoinBtn" class="secondary-btn mp-join-btn" type="button" data-i18n="mpJoinBtn">Join</button>
-            </div>
-
-            <div class="mp-room-box" id="mpRoomBox" hidden>
-              <span class="mp-room-lbl" data-i18n="mpRoomCodeLabel">Room Code</span>
-              <strong class="mp-room-code" id="mpRoomCodeVal">----</strong>
-              <div class="mp-copy-row">
-                <button id="mpCopyCodeBtn" class="mini-btn accent-btn" type="button" data-i18n="mpCopyCode">📋 Copy Code</button>
-                <button id="mpCopyLinkBtn" class="mini-btn" type="button" data-i18n="mpCopyLink">🔗 Copy Invite Link</button>
-              </div>
-            </div>
-
-            <p class="mp-status" id="mpStatusText" aria-live="polite">Pick Quick Match, Create a Room, or enter a friend's 4-letter code.</p>
-
-            <button id="mpBotBtn" class="secondary-btn mp-bot-btn" type="button" data-i18n="mpBotMatch">🤖 Practice vs Live Bot</button>
-            <button id="mpCancelBtn" class="secondary-btn" type="button" data-i18n="mpCancel">← Back</button>
           </div>
         </div>
 
@@ -244,7 +200,7 @@
             <div class="modal-btn-stack">
               <button id="resumeBtn" class="primary-btn" data-i18n="resumeBtn">▶ Resume (P)</button>
               <button id="pauseRestartBtn" class="secondary-btn" data-i18n="pauseRestartBtn">↻ Restart Run (R)</button>
-              <button id="pauseMenuBtn" class="secondary-btn" data-i18n="pauseMenuBtn">⚙ Title Menu</button>
+              <button id="pauseMenuBtn" class="secondary-btn" data-i18n="pauseMenuBtn">🎬 Live Intro / Options</button>
             </div>
           </div>
         </div>
@@ -254,7 +210,6 @@
           <div class="modal-card result-card">
             <div class="rank-badge" id="resultRank">S</div>
             <div class="new-best-pill" id="resultNewBest" hidden data-i18n="newBestPill">🏆 NEW BEST RECORD!</div>
-            <div class="result-versus-banner" id="resultVersusBanner" hidden></div>
             <h2 id="resultTitle">LEGENDARY PIN HUNTER!</h2>
             <p class="subtitle" id="resultComment">No pin can outrun your curve!</p>
 
@@ -289,10 +244,9 @@
             </div>
 
             <div class="result-actions">
-              <button id="rematchBtn" class="online-cta-btn" hidden data-i18n="mpRematchBtn">⚔️ Rematch Rival</button>
               <button id="playAgainBtn" class="primary-btn" data-i18n="playAgainBtn">↻ Play Again (R)</button>
               <button id="shareCardBtn" class="share-btn" data-i18n="shareCardBtn">📸 Save / Share Score Card</button>
-              <button id="resultMenuBtn" class="secondary-btn" data-i18n="resultMenuBtn">⚙ Title / Customize</button>
+              <button id="resultMenuBtn" class="secondary-btn" data-i18n="resultMenuBtn">🎬 Live Intro / Customize</button>
             </div>
           </div>
         </div>
@@ -300,41 +254,13 @@
 
       <!-- Compact Tabbed Right Panel (Zero Scroll on itch.io!) -->
       <aside class="side-panel">
-        <!-- Online 1v1 Live Rival Mini-Lane Card (shown during 1v1 matches) -->
-        <div class="panel-card rival-card" id="rivalBattleCard" hidden>
-          <div class="card-header">
-            <span data-i18n="mpRivalLabel">LIVE RIVAL LANE</span>
-            <button id="leaveRoomBtn" class="mini-btn" type="button" data-i18n="mpLeaveBtn">Leave Room</button>
-          </div>
-          <div class="rival-vs-strip">
-            <div class="vs-box you">
-              <span data-i18n="mpYou">YOU</span>
-              <strong id="vsMyScore">0</strong>
-            </div>
-            <span class="vs-sep">VS</span>
-            <div class="vs-box rival">
-              <span id="rivalNameLabel">RIVAL</span>
-              <strong id="vsRivalScore">0</strong>
-            </div>
-          </div>
-          <div class="rival-mini-wrap">
-            <canvas id="rivalMiniCanvas" width="180" height="170"></canvas>
-          </div>
-          <div class="emote-bar" role="group" aria-label="Send Live Emote">
-            <button type="button" class="emote-btn" data-emote="🔥">🔥</button>
-            <button type="button" class="emote-btn" data-emote="😂">😂</button>
-            <button type="button" class="emote-btn" data-emote="😱">😱</button>
-            <button type="button" class="emote-btn" data-emote="👏">👏</button>
-          </div>
-        </div>
-
         <!-- Live Announcer Box -->
         <div class="panel-card commentary-card">
           <div class="card-header">
             <span data-i18n="liveCommentary">🎙️ Live Announcer</span>
             <span class="live-dot">LIVE</span>
           </div>
-          <p id="commentaryText" aria-live="polite">The pins are nervously watching your every move!</p>
+          <p id="commentaryText" aria-live="polite">Watch the live in-game trailer — then jump in and catch the fleeing pins!</p>
         </div>
 
         <!-- Clean Sidebar Tab Strip -->
@@ -520,7 +446,7 @@
   <script src="src/voices.js"></script>
   <script src="src/facePresets.js"></script>
   <script src="src/shareCard.js"></script>
-  <script src="src/multiplayer.js"></script>
+  <script src="src/intro.js"></script>
   <script src="src/renderer.js"></script>
   <script src="src/input.js"></script>
   <script src="src/main.js"></script>

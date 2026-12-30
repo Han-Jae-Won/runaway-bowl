@@ -1756,3 +1756,102 @@ kbd {
 .mp-bot-btn:hover {
   background: rgba(102, 245, 152, 0.24);
 }
+
+/* ==================== LIVE INTRO CINEMA START OVERLAY ==================== */
+.title-cinema-overlay {
+  background: linear-gradient(180deg, rgba(6, 9, 20, 0) 0%, rgba(6, 9, 20, 0) 58%, rgba(6, 9, 20, 0.88) 100%);
+  backdrop-filter: none;
+  align-items: flex-end;
+  padding: 12px 14px;
+}
+
+.cinema-dock-card {
+  width: 100%;
+  max-width: 480px;
+  background: rgba(14, 19, 38, 0.9);
+  border: 1.5px solid rgba(56, 232, 255, 0.4);
+  border-radius: 18px;
+  padding: 12px 14px;
+  text-align: center;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.6), 0 0 24px rgba(56, 232, 255, 0.14);
+}
+
+.cinema-chapters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 10px;
+}
+
+.chapter-pill {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(18, 25, 48, 0.88);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chapter-pill:hover {
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #fff;
+}
+
+.chapter-pill.active {
+  border-color: var(--neon-cyan);
+  background: rgba(56, 232, 255, 0.22);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(56, 232, 255, 0.3);
+}
+
+.cinema-cta-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.cinema-play-btn {
+  flex: 1;
+  font-size: 16.5px;
+  padding: 13px 16px;
+  letter-spacing: 0.02em;
+}
+
+.cinema-opt-btn {
+  width: 48px;
+  flex-shrink: 0;
+  padding: 0;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+
+.cinema-note {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+
+.cinema-customize-panel {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.cinema-customize-panel[hidden] {
+  display: none;
+}
+
+.ball-dock[hidden],
+.hud-bottom[hidden] {
+  display: none;
+}

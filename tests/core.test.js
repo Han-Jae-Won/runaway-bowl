@@ -338,7 +338,6 @@ test("i18n defaults to English for global jam and toggles cleanly to Korean", ()
   I18n.setLang("en");
   assert.equal(I18n.getLang(), "en");
   assert.ok(I18n.t("playSolo").includes("PLAY SOLO"));
-  assert.ok(I18n.t("playOnline").includes("ONLINE 1v1"));
 
   I18n.setLang("ko");
   assert.equal(I18n.getLang(), "ko");
@@ -416,32 +415,35 @@ test("Boost Pads and Bonus Rings trigger speed, spin, score, and fever bonuses",
   assert.ok(state.feverMeter >= 25);
 });
 
-test("Online 1v1 multiplayer helpers, seeded RNG determinism, and ambush pin spawning work accurately", () => {
-  const MP = require("../src/multiplayer.js");
-  const code = MP.generateRoomCode();
-  assert.equal(code.length, 4);
-  assert.equal(MP.normalizeRoomCode(" a-b!3z99 "), "AB3Z");
+test("Live In-Game Intro Director runs 4 realistic feature scenes without mutating player score or best record", () => {
+  const Intro = require("../src/intro.js");
+  assert.equal(Intro.SCENES.length, 4);
 
-  // Deterministic seeded racks for fair 1v1 matches
-  const rngA = Rules.createSeededRng(123456);
-  const rngB = Rules.createSeededRng(123456);
-  const rackA = Rules.createRack(2, rngA);
-  const rackB = Rules.createRack(2, rngB);
-  assert.deepEqual(
-    rackA.map((p) => [p.x, p.y, p.type]),
-    rackB.map((p) => [p.x, p.y, p.type])
-  );
+  const state = Rules.createInitialState({ bestScore: 1500, stressFreeMode: true });
+  state.phase = "TITLE";
+  const director = Intro.createIntroDirector();
+  director.start(state);
 
-  // Ambush pins spawn cleanly onto lane
-  const state = Rules.createInitialState();
-  const initialCount = state.pins.length;
-  const added = Rules.spawnAmbushPins(state, 2);
-  assert.equal(added.length, 2);
-  assert.equal(state.pins.length, initialCount + 2);
-  assert.equal(added[0].isAmbush, true);
+  // Scene 0: Runaway Pins — run 2.2s and confirm live ball + fleeing pins + introMeta active
+  for (let i = 0; i < 132; i++) {
+    director.update(state, 1 / 60);
+  }
+  assert.equal(state.phase, "TITLE");
+  assert.equal(state.score, 0, "Intro simulation must never pollute player score");
+  assert.equal(state.bestScore, 1500, "Intro simulation must never pollute best score");
+  assert.equal(state.stressFreeMode, true, "Intro simulation must restore user's stress-free setting");
+  assert.ok(state.introMeta && state.introMeta.active && state.introMeta.sceneId === "runaway");
 
-  // Compact snapshot encodes ball & pins
-  const snap = MP.createCompactSnapshot(state);
-  assert.equal(snap.t, "state");
-  assert.ok(Array.isArray(snap.pins) && snap.pins.length === 12);
+  // Scene 2: 3-Ball Arsenal — verify live wall ricochet + mid-roll morph into Titan ball!
+  director.jumpToScene(state, 2);
+  let sawTitanMorph = false;
+  for (let i = 0; i < 160; i++) {
+    director.update(state, 1 / 60);
+    if (state.ball && state.ball.ballType === "titan") sawTitanMorph = true;
+  }
+  assert.equal(sawTitanMorph, true, "Scene 2 must demonstrate live mid-roll Ricochet -> Titan morph");
+
+  // Clean stop restores state cleanly
+  director.stop(state);
+  assert.equal(state.introMeta, null);
 });
