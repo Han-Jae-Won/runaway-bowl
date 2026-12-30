@@ -56,6 +56,7 @@
   const mpNameInput = document.getElementById("mpNameInput");
   const mpQuickBtn = document.getElementById("mpQuickBtn");
   const mpCreateBtn = document.getElementById("mpCreateBtn");
+  const mpBotBtn = document.getElementById("mpBotBtn");
   const mpCodeInput = document.getElementById("mpCodeInput");
   const mpJoinBtn = document.getElementById("mpJoinBtn");
   const mpRoomBox = document.getElementById("mpRoomBox");
@@ -69,6 +70,10 @@
   const rivalNameLabel = document.getElementById("rivalNameLabel");
   const vsMyScoreEl = document.getElementById("vsMyScore");
   const vsRivalScoreEl = document.getElementById("vsRivalScore");
+  const laneVsHudEl = document.getElementById("laneVsHud");
+  const laneMyScoreEl = document.getElementById("laneMyScore");
+  const laneRivalNameEl = document.getElementById("laneRivalName");
+  const laneRivalScoreEl = document.getElementById("laneRivalScore");
   const resultVersusBannerEl = document.getElementById("resultVersusBanner");
   const emoteButtons = Array.from(document.querySelectorAll("[data-emote]"));
 
@@ -173,20 +178,34 @@
         onStatus: (key, arg) => {
           if (mpStatusText) mpStatusText.textContent = I18n.t(key, arg);
         },
+        onRoomCode: (code) => {
+          if (mpRoomCodeVal) mpRoomCodeVal.textContent = code;
+          if (mpRoomBox) mpRoomBox.hidden = false;
+        },
         onMatchStart: (info) => {
           state.onlineMode = true;
           state.onlineSeed = info.seed;
           matchRng = Rules.createSeededRng(info.seed);
+          const rName = info.rivalName || I18n.t("mpRival");
           if (rivalBattleCard) rivalBattleCard.hidden = false;
-          if (rivalNameLabel) rivalNameLabel.textContent = info.rivalName || I18n.t("mpRival");
+          if (rivalNameLabel) rivalNameLabel.textContent = rName;
           if (vsRivalScoreEl) vsRivalScoreEl.textContent = "0";
+          if (laneVsHudEl) laneVsHudEl.hidden = false;
+          if (laneRivalNameEl) laneRivalNameEl.textContent = rName;
+          if (laneRivalScoreEl) laneRivalScoreEl.textContent = "0";
+          if (laneMyScoreEl) laneMyScoreEl.textContent = "0";
           if (multiplayerOverlayEl) multiplayerOverlayEl.classList.remove("active");
           Renderer.renderMiniLane(rivalMiniCanvas, null);
           startNewGame(true);
         },
         onRivalState: (snap) => {
-          if (vsRivalScoreEl) vsRivalScoreEl.textContent = (snap.score || 0).toLocaleString();
+          const rScore = (snap.score || 0).toLocaleString();
+          if (vsRivalScoreEl) vsRivalScoreEl.textContent = rScore;
+          if (laneRivalScoreEl) laneRivalScoreEl.textContent = rScore;
           Renderer.renderMiniLane(rivalMiniCanvas, snap);
+          if (state.onlineMode && state.phase === "GAMEOVER" && !mpClient.rivalFinished) {
+            renderOnlineMatchVerdict();
+          }
         },
         onAttackReceived: (count) => {
           if (!state.onlineMode || state.phase === "GAMEOVER") return;
@@ -194,7 +213,6 @@
           sound.playAmbushAlert();
           showBanner(I18n.t("bannerAmbushTitle"), I18n.t("bannerAmbushSub"), "#ff5678", 1.5);
           setCommentary(I18n.t("commentAmbushRecv", count));
-          // If player is currently aiming, drop the ambush pins right onto the lane immediately!
           if (state.phase === "AIMING" || state.phase === "CHARGING") {
             const added = Rules.spawnAmbushPins(state, state.pendingAmbushPins);
             state.pendingAmbushPins = 0;
@@ -214,7 +232,9 @@
           sound.playUiClick();
         },
         onRivalFinished: (rivalScore) => {
-          if (vsRivalScoreEl) vsRivalScoreEl.textContent = rivalScore.toLocaleString();
+          const formatted = rivalScore.toLocaleString();
+          if (vsRivalScoreEl) vsRivalScoreEl.textContent = formatted;
+          if (laneRivalScoreEl) laneRivalScoreEl.textContent = formatted;
           if (state.onlineMode && state.phase === "GAMEOVER") {
             renderOnlineMatchVerdict();
           }
@@ -475,6 +495,7 @@
     bestScoreValueEl.textContent = state.bestScore.toLocaleString();
     rackValueEl.textContent = state.rack;
     if (vsMyScoreEl) vsMyScoreEl.textContent = state.score.toLocaleString();
+    if (laneMyScoreEl) laneMyScoreEl.textContent = state.score.toLocaleString();
 
     const standing = Rules.getStandingPins(state.pins).length;
     remainingPinsTextEl.textContent = I18n.t("remainingPins", standing, state.pins.length);
@@ -641,6 +662,7 @@
     state.pendingAmbushPins = 0;
     matchRng = Math.random;
     if (rivalBattleCard) rivalBattleCard.hidden = true;
+    if (laneVsHudEl) laneVsHudEl.hidden = true;
     if (resultVersusBannerEl) resultVersusBannerEl.hidden = true;
     if (rematchBtn) rematchBtn.hidden = true;
   }
@@ -1368,19 +1390,30 @@
     mpCreateBtn.addEventListener("click", () => {
       sound.playUiClick();
       const name = mpNameInput ? mpNameInput.value : "Bowler";
-      const code = mpClient.createRoom(name);
-      if (mpRoomCodeVal) mpRoomCodeVal.textContent = code;
-      if (mpRoomBox) mpRoomBox.hidden = false;
+      if (mpRoomBox) mpRoomBox.hidden = true;
+      mpClient.createRoom(name);
     });
   }
   if (mpJoinBtn && mpClient) {
-    mpJoinBtn.addEventListener("click", () => {
+    const triggerJoin = () => {
       sound.playUiClick();
       const name = mpNameInput ? mpNameInput.value : "Bowler";
       const code = mpCodeInput ? mpCodeInput.value : "";
       if (mpRoomBox) mpRoomBox.hidden = true;
       mpClient.joinRoom(code, name);
-    });
+    };
+    mpJoinBtn.addEventListener("click", triggerJoin);
+    if (mpCodeInput) {
+      mpCodeInput.addEventListener("input", () => {
+        mpCodeInput.value = Multiplayer.normalizeRoomCode(mpCodeInput.value);
+      });
+      mpCodeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          triggerJoin();
+        }
+      });
+    }
   }
   if (mpQuickBtn && mpClient) {
     mpQuickBtn.addEventListener("click", () => {
@@ -1388,6 +1421,14 @@
       const name = mpNameInput ? mpNameInput.value : "Bowler";
       if (mpRoomBox) mpRoomBox.hidden = true;
       mpClient.quickMatch(name);
+    });
+  }
+  if (mpBotBtn && mpClient) {
+    mpBotBtn.addEventListener("click", () => {
+      sound.playUiClick();
+      const name = mpNameInput ? mpNameInput.value : "Bowler";
+      if (mpRoomBox) mpRoomBox.hidden = true;
+      mpClient.startBotMatch(name);
     });
   }
   if (mpCopyCodeBtn) {

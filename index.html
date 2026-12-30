@@ -13,7 +13,6 @@
   <meta name="twitter:description" content="The pins run away! Curve mid-roll, hot-swap 3 arcade balls, and battle Online 1v1!" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css" />
-  <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -57,6 +56,13 @@
         <canvas id="gameCanvas" width="680" height="880" role="img" aria-label="Runaway Bowl 2.5D arcade bowling lane">
           Runaway Bowl arcade game screen. Aim and curve your bowling ball to catch fleeing pins.
         </canvas>
+
+        <!-- Compact On-Canvas Live 1v1 VS Bar (visible on both mobile & desktop!) -->
+        <div class="lane-vs-hud" id="laneVsHud" hidden>
+          <span class="lane-vs-me"><b data-i18n="mpYou">YOU</b> <strong id="laneMyScore">0</strong></span>
+          <span class="lane-vs-badge">⚔️ 1v1</span>
+          <span class="lane-vs-rival"><b id="laneRivalName">RIVAL</b> <strong id="laneRivalScore">0</strong></span>
+        </div>
 
         <!-- Live Achievement Toast -->
         <div class="achievement-toast" id="achievementToast" role="status" aria-live="polite" hidden>
@@ -224,6 +230,7 @@
 
             <p class="mp-status" id="mpStatusText" aria-live="polite">Pick Quick Match, Create a Room, or enter a friend's 4-letter code.</p>
 
+            <button id="mpBotBtn" class="secondary-btn mp-bot-btn" type="button" data-i18n="mpBotMatch">🤖 Practice vs Live Bot</button>
             <button id="mpCancelBtn" class="secondary-btn" type="button" data-i18n="mpCancel">← Back</button>
           </div>
         </div>
