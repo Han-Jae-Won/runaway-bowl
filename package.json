@@ -1,11 +1,16 @@
 {
   "name": "runaway-bowl",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "도망가는 볼링핀 (RUNAWAY BOWL) - 2.5D 아케이드 볼링 게임",
+  "description": "RUNAWAY BOWL - 2.5D arcade bowling game with fleeing pins, 3 hot-swappable balls, synthwave BGM, and real-time Online 1v1 multiplayer",
   "scripts": {
+    "start": "node server.js",
     "check": "node scripts/check-syntax.js",
     "test": "node --test tests/*.test.js",
-    "verify": "npm run check && npm test"
+    "verify": "npm run check && npm test",
+    "package": "node scripts/package-itch.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }

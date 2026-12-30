@@ -1,4 +1,4 @@
-// Unified Mouse, Touch (with Brawl Stars offset), Keyboard, and Interrupt/Blur Input Handler
+// Unified Mouse, Touch, Keyboard (including 1/2/3 live Ball Swap), and Interrupt/Blur Input Handler
 (function (root, factory) {
   const Config = root.RunawayConfig || (typeof require !== "undefined" ? require("./config.js") : null);
   const Rules = root.RunawayRules || (typeof require !== "undefined" ? require("./rules.js") : null);
@@ -23,7 +23,6 @@
       state.pointer.down = false;
 
       if (state.phase === "CHARGING") {
-        // Cancel accidental charge cleanly instead of sticking or misfiring
         state.phase = "AIMING";
         if (callbacks.onCancelCharge) callbacks.onCancelCharge();
       }
@@ -42,7 +41,6 @@
       state.pointer.movedRecently = 0.3;
 
       if (state.phase === "ROLLING") {
-        // On touch, dragging anywhere smoothly steers immediately; on mouse, require slight motion after release
         const threshold = e.pointerType === "touch" ? 4 : 14;
         if (Math.abs(pt.x - state.pointer.releaseX) > threshold || e.pointerType === "touch") {
           state.pointer.steeredThisRoll = true;
@@ -118,6 +116,22 @@
       }
 
       if (state.paused) return;
+
+      // Hot-swap bowling balls anytime during Aiming, Charging, or Rolling!
+      if (callbacks.onSelectBallType) {
+        if (e.code === "Digit1" || e.code === "Numpad1") {
+          callbacks.onSelectBallType("curve");
+          return;
+        }
+        if (e.code === "Digit2" || e.code === "Numpad2") {
+          callbacks.onSelectBallType("titan");
+          return;
+        }
+        if (e.code === "Digit3" || e.code === "Numpad3") {
+          callbacks.onSelectBallType("ricochet");
+          return;
+        }
+      }
 
       if (e.code === "ArrowLeft" || e.code === "KeyA") state.keys.left = true;
       if (e.code === "ArrowRight" || e.code === "KeyD") state.keys.right = true;

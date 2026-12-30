@@ -3,14 +3,15 @@
 (function (root, factory) {
   const Config = root.RunawayConfig || (typeof require !== "undefined" ? require("./config.js") : null);
   const Rules = root.RunawayRules || (typeof require !== "undefined" ? require("./rules.js") : null);
-  const exported = factory(Config, Rules);
+  const I18n = root.RunawayI18n || (typeof require !== "undefined" ? require("./i18n.js") : null);
+  const exported = factory(Config, Rules, I18n);
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;
   }
   root.RunawayRenderer = exported;
-})(typeof globalThis !== "undefined" ? globalThis : window, function (Config, Rules) {
+})(typeof globalThis !== "undefined" ? globalThis : window, function (Config, Rules, I18n) {
   const { CANVAS, GAME, PHYSICS, BALL_SKINS, PIN_META } = Config;
-  const { clamp, randRange, project, getStageTheme, computeBestProgress } = Rules;
+  const { clamp, randRange, project, getStageTheme, computeBestProgress, getBallType } = Rules;
   const W = CANVAS.WIDTH;
   const H = CANVAS.HEIGHT;
   const CENTER_X = CANVAS.CENTER_X;
@@ -265,7 +266,9 @@
       if (state.phase !== "AIMING" && state.phase !== "CHARGING") return;
       const ctx = this.ctx;
       const bx = state.ball.x;
-      const corridorHalf = PHYSICS.BALL_RADIUS * 1.15;
+      const bt = getBallType(state.ball.ballType);
+      const effBallRadius = PHYSICS.BALL_RADIUS * bt.radiusMult;
+      const corridorHalf = effBallRadius * 1.15;
       const isCharging = state.phase === "CHARGING";
 
       ctx.save();
@@ -281,6 +284,14 @@
         ribbonGrad.addColorStop(0, "rgba(255, 210, 63, 0.22)");
         ribbonGrad.addColorStop(0.7, "rgba(255, 190, 59, 0.14)");
         ribbonGrad.addColorStop(1, "rgba(255, 86, 120, 0.04)");
+      } else if (bt.id === "titan") {
+        ribbonGrad.addColorStop(0, "rgba(255, 107, 53, 0.24)");
+        ribbonGrad.addColorStop(0.7, "rgba(255, 107, 53, 0.11)");
+        ribbonGrad.addColorStop(1, "rgba(255, 107, 53, 0.02)");
+      } else if (bt.id === "ricochet") {
+        ribbonGrad.addColorStop(0, "rgba(199, 125, 255, 0.24)");
+        ribbonGrad.addColorStop(0.7, "rgba(199, 125, 255, 0.11)");
+        ribbonGrad.addColorStop(1, "rgba(199, 125, 255, 0.02)");
       } else {
         ribbonGrad.addColorStop(0, "rgba(56, 232, 255, 0.2)");
         ribbonGrad.addColorStop(0.7, "rgba(56, 232, 255, 0.1)");
@@ -296,23 +307,25 @@
       ctx.fill();
 
       // Ribbon borders
-      ctx.strokeStyle = isCharging ? "rgba(255, 210, 63, 0.45)" : "rgba(56, 232, 255, 0.35)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isCharging ? "rgba(255, 210, 63, 0.45)" : bt.accent;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(cBL.x, cBL.y);
       ctx.lineTo(cTL.x, cTL.y);
       ctx.moveTo(cBR.x, cBR.y);
       ctx.lineTo(cTR.x, cTR.y);
       ctx.stroke();
+      ctx.globalAlpha = 1;
 
       // Highlight pins currently inside the predicted corridor
       for (const pin of state.pins) {
         if (pin.state === "knocked") continue;
-        if (Math.abs(pin.x - bx) <= PHYSICS.BALL_RADIUS + pin.radius) {
+        if (Math.abs(pin.x - bx) <= effBallRadius + pin.radius) {
           const gp = project(pin.x, pin.y, 0);
           const ringR = pin.radius * gp.hw * 1.45;
-          ctx.strokeStyle = isCharging ? "rgba(255, 210, 63, 0.85)" : "rgba(56, 232, 255, 0.72)";
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = isCharging ? "rgba(255, 210, 63, 0.85)" : bt.accent;
+          ctx.lineWidth = 2.2;
           ctx.beginPath();
           ctx.ellipse(gp.x, gp.y + 2, ringR, ringR * 0.48, 0, 0, Math.PI * 2);
           ctx.stroke();
@@ -322,7 +335,7 @@
       // 2. Center dotted aim sight line
       const startP = project(bx, 0.07);
       const endP = project(bx, 0.66);
-      ctx.strokeStyle = isCharging ? "rgba(255, 210, 63, 0.72)" : "rgba(56, 232, 255, 0.58)";
+      ctx.strokeStyle = isCharging ? "rgba(255, 210, 63, 0.72)" : bt.accent;
       ctx.lineWidth = 3;
       ctx.setLineDash([8, 9]);
       ctx.lineDashOffset = state.reducedMotion ? 0 : -state.time * 42;
@@ -333,7 +346,7 @@
       ctx.setLineDash([]);
 
       // Arrowhead
-      ctx.fillStyle = isCharging ? "#ffd23f" : "#38e8ff";
+      ctx.fillStyle = isCharging ? "#ffd23f" : bt.accent;
       ctx.beginPath();
       ctx.moveTo(endP.x, endP.y - 10);
       ctx.lineTo(endP.x - 7, endP.y + 4);
@@ -382,6 +395,87 @@
       ctx.restore();
     }
 
+    drawLaneGadgets(state) {
+      const ctx = this.ctx;
+
+      // 1. Turbo Oil Boost Pads
+      if (state.boostPads) {
+        for (const pad of state.boostPads) {
+          if (pad.used) continue;
+          const bl = project(pad.x - pad.w * 0.5, pad.y - pad.h * 0.5, 0);
+          const br = project(pad.x + pad.w * 0.5, pad.y - pad.h * 0.5, 0);
+          const tr = project(pad.x + pad.w * 0.5, pad.y + pad.h * 0.5, 0);
+          const tl = project(pad.x - pad.w * 0.5, pad.y + pad.h * 0.5, 0);
+          const pulse = state.reducedMotion ? 0.75 : 0.55 + 0.35 * Math.sin(state.time * 7 + pad.pulse);
+
+          ctx.save();
+          ctx.fillStyle = `rgba(56, 232, 255, ${0.22 * pulse + 0.1})`;
+          ctx.strokeStyle = `rgba(56, 232, 255, ${0.75 * pulse + 0.2})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(bl.x, bl.y);
+          ctx.lineTo(br.x, br.y);
+          ctx.lineTo(tr.x, tr.y);
+          ctx.lineTo(tl.x, tl.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Animated forward chevrons
+          const midX = (bl.x + br.x + tl.x + tr.x) * 0.25;
+          const midY = (bl.y + tr.y) * 0.5;
+          const cw = (br.x - bl.x) * 0.32;
+          ctx.strokeStyle = "#eafcff";
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (let k = -1; k <= 1; k++) {
+            const oy = k * 8 - ((state.time * 22) % 8);
+            ctx.beginPath();
+            ctx.moveTo(midX - cw, midY + oy + 4);
+            ctx.lineTo(midX, midY + oy - 3);
+            ctx.lineTo(midX + cw, midY + oy + 4);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
+      // 2. Floating Bonus Gold Rings
+      if (state.bonusRings) {
+        for (const ring of state.bonusRings) {
+          if (ring.collected) continue;
+          const bob = 0.045 + Math.sin(state.time * 4.8 + ring.pulse) * 0.015;
+          const gPos = project(ring.x, ring.y, 0);
+          const pos = project(ring.x, ring.y, bob);
+          const r = 20 * pos.scale;
+
+          ctx.save();
+          ctx.strokeStyle = "rgba(255, 210, 63, 0.45)";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.ellipse(gPos.x, gPos.y + 2, r * 1.05, r * 0.42, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#ffd23f";
+          ctx.lineWidth = 4.2 * pos.scale;
+          ctx.shadowColor = "#ffd23f";
+          ctx.shadowBlur = state.reducedMotion ? 3 : 14;
+          ctx.beginPath();
+          ctx.ellipse(pos.x, pos.y, r, r * 0.72, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = "#fff4b8";
+          ctx.font = `900 ${Math.round(11 * pos.scale)}px Pretendard, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("+120", pos.x, pos.y);
+          ctx.restore();
+        }
+      }
+    }
+
     drawShieldPickup(state) {
       const pickup = state.shieldPickup;
       if (!pickup || pickup.collected) return;
@@ -392,14 +486,12 @@
       const r = 18 * pos.scale;
 
       ctx.save();
-      // Ground glow ring
       ctx.strokeStyle = "rgba(56, 232, 255, 0.55)";
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.ellipse(gPos.x, gPos.y + 2, r * 1.15, r * 0.52, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Shield emblem
       ctx.fillStyle = "rgba(12, 22, 46, 0.88)";
       ctx.strokeStyle = "#38e8ff";
       ctx.lineWidth = 2.5;
@@ -673,8 +765,9 @@
       const pos = project(pin.x, pin.y, pin.z);
       const s = pos.scale;
 
-      const h = meta.heightPx * s;
-      const w = 34 * s * meta.widthScale;
+      const bossScale = pin.isBossKing ? 1.32 : 1.0;
+      const h = meta.heightPx * s * bossScale;
+      const w = 34 * s * meta.widthScale * bossScale;
 
       // Dodge direction telegraph indicator (LoL warning arrow right before coward/sprinter jumps!)
       if (pin.state !== "knocked" && pin.telegraphTimer > 0 && pin.telegraphDir !== 0) {
@@ -797,6 +890,22 @@
         }
 
         this._drawPinBodyAndDetails(state, pin, w, h, s, 0);
+
+        // Armored Boss King Pin HP badge
+        if (pin.isBossKing && pin.hp > 1) {
+          ctx.fillStyle = "rgba(20, 12, 34, 0.9)";
+          ctx.strokeStyle = "#ff5678";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-24 * s, -h * 1.38, 48 * s, 18 * s, 8 * s);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#ffd23f";
+          ctx.font = `900 ${Math.round(10.5 * s)}px Pretendard, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`BOSS ♥${pin.hp}`, 0, -h * 1.29);
+        }
         ctx.restore();
       }
 
@@ -833,8 +942,9 @@
 
       const ctx = this.ctx;
       const skin = BALL_SKINS[state.ballSkin] || BALL_SKINS.neonBlue;
+      const bt = getBallType(ball.ballType);
       const pos = project(ball.x, ball.y, ball.z);
-      const r = PHYSICS.BALL_RADIUS * pos.hw;
+      const r = PHYSICS.BALL_RADIUS * bt.radiusMult * pos.hw;
 
       // Ground shadow
       ctx.save();
@@ -843,6 +953,52 @@
       ctx.ellipse(pos.x, pos.y + r * 0.72, r * 0.92, r * 0.42, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+
+      // Ball-type signature aura (Titan fiery plasma / Ricochet electric neon)
+      if (bt.id === "titan") {
+        ctx.save();
+        ctx.strokeStyle = "rgba(255, 107, 53, 0.85)";
+        ctx.lineWidth = 3.5;
+        ctx.shadowColor = "#ff6b35";
+        ctx.shadowBlur = state.reducedMotion ? 3 : 14;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y - r * 0.15, r + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (bt.id === "ricochet") {
+        ctx.save();
+        const rp = state.reducedMotion ? 1 : 0.94 + 0.08 * Math.sin(state.time * 12);
+        ctx.strokeStyle = "rgba(199, 125, 255, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.lineDashOffset = -state.time * 36;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y - r * 0.15, (r + 7) * rp, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Ricochet bounce charges pips
+        for (let k = 0; k < (ball.ricochetLeft || 0); k++) {
+          const ang = -Math.PI * 0.72 + k * 0.32;
+          ctx.fillStyle = "#e0aaff";
+          ctx.beginPath();
+          ctx.arc(pos.x + Math.cos(ang) * (r + 12), pos.y - r * 0.15 + Math.sin(ang) * (r + 12), 3.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Ball hot-swap flash ring
+      if (ball.swapFlashTimer > 0) {
+        ctx.save();
+        const frac = ball.swapFlashTimer / 0.28;
+        ctx.strokeStyle = bt.accent;
+        ctx.globalAlpha = frac;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y - r * 0.15, r + (1 - frac) * 28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Active Gutter Shield or FEVER blazing aura around the ball
       if (state.feverActive) {
@@ -1070,8 +1226,13 @@
       ctx.textBaseline = "top";
       ctx.textAlign = "left";
       ctx.fillStyle = "#dbe4ff";
+      const isKo = I18n && I18n.getLang() === "ko";
       ctx.fillText(
-        state.newBestAchieved ? `🏆 NEW BEST! ${state.score.toLocaleString()}` : `목표 ${prog.target.toLocaleString()}점까지 -${prog.remaining.toLocaleString()}`,
+        state.newBestAchieved
+          ? `🏆 NEW BEST! ${state.score.toLocaleString()}`
+          : isKo
+          ? `목표 ${prog.target.toLocaleString()}점까지 -${prog.remaining.toLocaleString()}`
+          : `GOAL ${prog.target.toLocaleString()} (-${prog.remaining.toLocaleString()})`,
         padX,
         barY + 13
       );
@@ -1220,7 +1381,14 @@
       ctx.shadowBlur = 0;
       ctx.font = "700 15px Pretendard, 'Malgun Gothic', sans-serif";
       ctx.fillStyle = "#eef4ff";
-      ctx.fillText(isGo ? "지금 조준해서 투구하세요!" : "곧 투구가 시작됩니다...", 0, 56);
+      const isKo = I18n && I18n.getLang() === "ko";
+      ctx.fillText(
+        isGo
+          ? (isKo ? "지금 조준해서 투구하세요!" : "AIM & THROW NOW!")
+          : (isKo ? "곧 투구가 시작됩니다..." : "GET READY TO ROLL..."),
+        0,
+        56
+      );
       ctx.restore();
     }
 
@@ -1531,7 +1699,14 @@
           (!isCelebrating && !isSympathetic && state.phase === "AIMING" && Math.floor(state.time * 0.6) % 6 === idx);
 
         if (showCheerBubble) {
-          const label = isCelebrating ? (idx === 0 ? "대박!!" : "최고야!!") : isSympathetic ? "힘내!!" : isCharging ? "가자!!" : m.cheer;
+          const mLoc = I18n && I18n.getBundle().mascots;
+          const label = isCelebrating
+            ? (mLoc ? (idx === 0 ? mLoc.celebrate[0] : mLoc.celebrate[1]) : (idx === 0 ? "AWESOME!!" : "INSANE!!"))
+            : isSympathetic
+            ? (mLoc ? mLoc.sympathy[0] : "NEXT ONE!")
+            : isCharging
+            ? (mLoc ? mLoc.charge[0] : "SEND IT!!")
+            : (mLoc && mLoc.cheers[idx] ? mLoc.cheers[idx] : m.cheer);
           const bx = -m.side * 6 * s;
           const by = headY - r * 1.65;
           ctx.font = `800 ${Math.round(11 * s)}px Pretendard, 'Malgun Gothic', sans-serif`;
@@ -1557,10 +1732,108 @@
       });
     }
 
+    drawIntroCinematicOverlay(state) {
+      if (state.phase !== "TITLE" || !state.introMeta || !state.introMeta.active) return;
+      const ctx = this.ctx;
+      const m = state.introMeta;
+
+      ctx.save();
+
+      // Subtle cinema vignette & top letterbox bar
+      ctx.fillStyle = "rgba(6, 9, 20, 0.88)";
+      ctx.fillRect(0, 0, W, 44);
+
+      // 4-segment trailer timeline bar at very top
+      const segGap = 6;
+      const padX = 16;
+      const segW = (W - padX * 2 - segGap * (m.sceneCount - 1)) / m.sceneCount;
+      for (let i = 0; i < m.sceneCount; i++) {
+        const sx = padX + i * (segW + segGap);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+        ctx.beginPath();
+        ctx.roundRect(sx, 8, segW, 4, 2);
+        ctx.fill();
+
+        const fillRatio = i < m.sceneIndex ? 1 : i === m.sceneIndex ? m.sceneProgress : 0;
+        if (fillRatio > 0) {
+          ctx.fillStyle = i === m.sceneIndex ? m.accent : "rgba(255, 255, 255, 0.72)";
+          ctx.beginPath();
+          ctx.roundRect(sx, 8, segW * fillRatio, 4, 2);
+          ctx.fill();
+        }
+      }
+
+      // LIVE TRAILER pulsing indicator (left) & Chapter Badge (right)
+      const dotPulse = state.reducedMotion ? 1 : 0.45 + 0.55 * Math.sin(state.time * 7);
+      ctx.fillStyle = `rgba(255, 86, 120, ${dotPulse})`;
+      ctx.beginPath();
+      ctx.arc(24, 28, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#eaf4ff";
+      ctx.font = "900 11px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("LIVE IN-GAME TRAILER", 34, 28.5);
+
+      ctx.fillStyle = m.accent;
+      ctx.textAlign = "right";
+      ctx.fillText(m.badge, W - 16, 28.5);
+
+      // Kinetic Trailer Feature Caption Card positioned cleanly above pin deck
+      const capY = 92;
+      const capAlpha = clamp(m.fadeAlpha, 0, 1);
+      ctx.globalAlpha = capAlpha;
+
+      ctx.fillStyle = "rgba(9, 13, 28, 0.82)";
+      ctx.strokeStyle = m.accent;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = m.accent;
+      ctx.shadowBlur = state.reducedMotion ? 3 : 16;
+      ctx.beginPath();
+      ctx.roundRect(CENTER_X - 275, capY - 34, 550, 68, 16);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 22px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(m.title, CENTER_X, capY - 9);
+
+      ctx.fillStyle = "#cfe2ff";
+      ctx.font = "700 13px Pretendard, 'Malgun Gothic', sans-serif";
+      ctx.fillText(m.sub, CENTER_X, capY + 16);
+
+      // Smooth dark scene crossfade curtain
+      ctx.globalAlpha = 1;
+      if (m.fadeAlpha < 0.99 && !state.reducedMotion) {
+        ctx.fillStyle = `rgba(6, 9, 20, ${(1 - m.fadeAlpha) * 0.65})`;
+        ctx.fillRect(0, 44, W, H - 44);
+      }
+
+      ctx.restore();
+    }
+
     render(state) {
       this.syncResolution();
       const ctx = this.ctx;
       ctx.save();
+
+      // Dynamic camera zoom & pan during Live Intro Cinematic OR Boss KO / Strike zoom punch
+      const introCam = state.phase === "TITLE" && state.introMeta && !state.reducedMotion ? state.introMeta : null;
+      if (introCam) {
+        const z = introCam.zoom || 1;
+        ctx.translate(CENTER_X, H * 0.42 + (introCam.panY || 0));
+        ctx.scale(z, z);
+        ctx.translate(-CENTER_X, -H * 0.42);
+      } else if (state.zoomPunch > 0.001 && !state.reducedMotion) {
+        const zp = 1 + state.zoomPunch;
+        ctx.translate(CENTER_X, H * 0.45);
+        ctx.scale(zp, zp);
+        ctx.translate(-CENTER_X, -H * 0.45);
+      }
 
       // Screen shake (greatly reduced / suppressed when prefers-reduced-motion is active)
       if (state.shakeTime > 0 && !state.reducedMotion) {
@@ -1570,6 +1843,7 @@
 
       this.drawBackgroundAndLane(state);
       this.drawCheeringMascots(state);
+      this.drawLaneGadgets(state);
       this.drawAimGuide(state);
       this.drawShieldPickup(state);
       this.drawBallTrail(state);
@@ -1599,6 +1873,9 @@
       this.drawSlowMoOverlay(state);
 
       ctx.restore();
+
+      // Render crisp non-zoomed widescreen cinema HUD & caption overlay on top of camera
+      this.drawIntroCinematicOverlay(state);
     }
   }
 

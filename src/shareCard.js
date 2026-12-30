@@ -1,13 +1,18 @@
-// Neon Arcade Result Share Card (PNG) generator with Web Share API & direct download
+// Neon Arcade Result Share Card (PNG) generator with Web Share API & direct download (EN/KO bilingual)
 (function (root, factory) {
   const Config = root.RunawayConfig || (typeof require !== "undefined" ? require("./config.js") : null);
   const Rules = root.RunawayRules || (typeof require !== "undefined" ? require("./rules.js") : null);
-  const exported = factory(Config, Rules);
+  const I18n = root.RunawayI18n || (typeof require !== "undefined" ? require("./i18n.js") : null);
+  const exported = factory(Config, Rules, I18n);
   if (typeof module !== "undefined" && module.exports) {
     module.exports = exported;
   }
   root.RunawayShareCard = exported;
-})(typeof globalThis !== "undefined" ? globalThis : window, function (Config, Rules) {
+})(typeof globalThis !== "undefined" ? globalThis : window, function (Config, Rules, I18n) {
+  function tr(key, ...args) {
+    return I18n ? I18n.t(key, ...args) : key;
+  }
+
   function renderResultCardCanvas(state) {
     const W = 1080;
     const H = 1350;
@@ -18,7 +23,6 @@
 
     const rankInfo = Rules.evaluateRank(state.score, state.strikes);
 
-    // Rich neon bowling alley poster background
     const bg = ctx.createLinearGradient(0, 0, W, H);
     bg.addColorStop(0, "#191c3a");
     bg.addColorStop(0.5, "#11162c");
@@ -26,7 +30,6 @@
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle radial spotlight glow
     const glow = ctx.createRadialGradient(W / 2, 340, 40, W / 2, 340, 520);
     glow.addColorStop(0, "rgba(56, 232, 255, 0.22)");
     glow.addColorStop(0.55, "rgba(255, 86, 120, 0.08)");
@@ -34,14 +37,12 @@
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
-    // Outer neon border frame
     ctx.strokeStyle = "rgba(56, 232, 255, 0.55)";
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.roundRect(42, 42, W - 84, H - 84, 38);
     ctx.stroke();
 
-    // Header badge
     ctx.fillStyle = "#ff5678";
     ctx.beginPath();
     ctx.roundRect(W / 2 - 200, 92, 400, 54, 999);
@@ -53,10 +54,9 @@
     ctx.fillText("🎳 RUNAWAY BOWL", W / 2, 119);
 
     ctx.fillStyle = "#eaf4ff";
-    ctx.font = "900 54px Pretendard, 'Malgun Gothic', sans-serif";
-    ctx.fillText("도망가는 볼링핀 결과표", W / 2, 200);
+    ctx.font = "900 46px Pretendard, 'Malgun Gothic', sans-serif";
+    ctx.fillText(tr("shareTitle"), W / 2, 200);
 
-    // Big glowing Rank Badge
     const rankColors = {
       S: ["#ffe066", "#ff8a00"],
       A: ["#38e8ff", "#0077ff"],
@@ -79,14 +79,13 @@
     if (state.newBestAchieved) {
       ctx.fillStyle = "#ffd23f";
       ctx.font = "900 30px Pretendard, 'Malgun Gothic', sans-serif";
-      ctx.fillText("🏆 NEW BEST RECORD!", W / 2, 488);
+      ctx.fillText(tr("newBestPill"), W / 2, 488);
     }
 
     ctx.fillStyle = "#ffffff";
-    ctx.font = "900 42px Pretendard, 'Malgun Gothic', sans-serif";
+    ctx.font = "900 38px Pretendard, 'Malgun Gothic', sans-serif";
     ctx.fillText(rankInfo.title, W / 2, state.newBestAchieved ? 544 : 514);
 
-    // Big Score Box
     ctx.fillStyle = "rgba(9, 13, 28, 0.78)";
     ctx.strokeStyle = "rgba(56, 232, 255, 0.45)";
     ctx.lineWidth = 3;
@@ -97,13 +96,12 @@
 
     ctx.fillStyle = "#a6b0cf";
     ctx.font = "700 24px Pretendard, 'Malgun Gothic', sans-serif";
-    ctx.fillText("FINAL SCORE", W / 2, 628);
+    ctx.fillText(tr("finalScore").toUpperCase(), W / 2, 628);
 
     ctx.fillStyle = "#38e8ff";
     ctx.font = "900 80px Pretendard, 'Malgun Gothic', sans-serif";
     ctx.fillText(state.score.toLocaleString(), W / 2, 694);
 
-    // 5-Throw Strip
     const slotW = 160;
     const gap = 16;
     const totalTrackW = slotW * 5 + gap * 4;
@@ -120,18 +118,17 @@
 
       ctx.fillStyle = "#a6b0cf";
       ctx.font = "700 20px Pretendard, 'Malgun Gothic', sans-serif";
-      ctx.fillText(`${i + 1}구`, sx + slotW / 2, 796);
+      ctx.fillText(tr("throwSlot", i + 1), sx + slotW / 2, 796);
       ctx.fillStyle = res && res.tag === "X" ? "#ffd23f" : "#ffffff";
       ctx.font = "900 34px Pretendard, 'Malgun Gothic', sans-serif";
       ctx.fillText(res ? res.label : "-", sx + slotW / 2, 836);
     });
 
-    // 4 Key Stats Grid
     const stats = [
-      { label: "쓰러뜨린 핀", val: `${state.totalPinsKnocked}개` },
-      { label: "스트라이크 / 올클리어", val: `${state.strikes} / ${state.clears}` },
-      { label: "최고 연쇄 콤보", val: `${state.bestCombo}연쇄` },
-      { label: "최고 기록", val: state.bestScore.toLocaleString() },
+      { label: tr("finalPins"), val: tr("pinsUnit", state.totalPinsKnocked) },
+      { label: tr("finalClears"), val: `${state.strikes} / ${state.clears}` },
+      { label: tr("finalCombo"), val: tr("comboUnit", state.bestCombo) },
+      { label: tr("finalBest"), val: state.bestScore.toLocaleString() },
     ];
     const boxW = 424;
     const boxH = 110;
@@ -156,9 +153,13 @@
       ctx.fillText(st.val, bx + boxW / 2, by + 78);
     });
 
-    // Unlocked achievements strip
     const badges = (state.unlockedAchievements || [])
-      .map((id) => Config.ACHIEVEMENTS[id])
+      .map((id) => {
+        const base = Config.ACHIEVEMENTS[id];
+        if (!base) return null;
+        const loc = I18n && I18n.getBundle().achievements && I18n.getBundle().achievements[id];
+        return loc ? { ...base, title: loc.title } : base;
+      })
       .filter(Boolean)
       .slice(0, 4);
 
@@ -167,16 +168,11 @@
       ctx.font = "800 24px Pretendard, 'Malgun Gothic', sans-serif";
       const badgeText = badges.map((b) => `${b.icon} ${b.title}`).join("   ·   ");
       ctx.fillText(badgeText, W / 2, 1185);
-    } else {
-      ctx.fillStyle = "#a6b0cf";
-      ctx.font = "700 24px Pretendard, 'Malgun Gothic', sans-serif";
-      ctx.fillText(state.stressFreeMode ? "🧘 스트레스 해소 모드 플레이" : "🌀 도망핀 챌린지 플레이", W / 2, 1185);
     }
 
-    // Play URL footer
     ctx.fillStyle = "#8a96ba";
     ctx.font = "700 24px Pretendard, 'Malgun Gothic', sans-serif";
-    ctx.fillText("지금 도전하기 👉 runaway-bowl.vercel.app", W / 2, 1255);
+    ctx.fillText(tr("shareFooter"), W / 2, 1255);
 
     return canvas;
   }
@@ -188,14 +184,13 @@
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) return "error";
 
-    // Prefer native Web Share API with image file on supported mobile browsers
     try {
       if (typeof File !== "undefined" && navigator.share && navigator.canShare) {
         const file = new File([blob], filename, { type: "image/png" });
         if (navigator.canShare({ files: [file] })) {
           await navigator.share({
-            title: "도망가는 볼링핀 | RUNAWAY BOWL",
-            text: `🎳 도망가는 볼링핀에서 ${state.score.toLocaleString()}점 달성! 도전해 보세요!`,
+            title: "RUNAWAY BOWL",
+            text: `🎳 I scored ${state.score.toLocaleString()} pts in RUNAWAY BOWL! Can you catch the fleeing pins?`,
             files: [file],
           });
           return "shared";
@@ -205,7 +200,6 @@
       if (err && err.name === "AbortError") return "cancelled";
     }
 
-    // Direct PNG download fallback
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

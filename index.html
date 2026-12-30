@@ -1,378 +1,442 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>도망가는 볼링핀 | RUNAWAY BOWL</title>
-  <meta name="description" content="굴린 공을 피해 도망가는 볼링핀을 커브로 잡는 2.5D 아케이드 볼링 게임! 스트레스 해소 핀 고정 모드와 핀 머리 사진 교체 기능 지원." />
+  <title>RUNAWAY BOWL — Arcade Bowling Where Pins Run Away!</title>
+  <meta name="description" content="A 2.5D arcade bowling game where mischievous pins run away from your ball! Curve mid-roll, hot-swap Curve/Titan/Ricochet balls, smash Golden King Pins & ignite 2x Fever!" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="도망가는 볼링핀 | RUNAWAY BOWL" />
-  <meta property="og:description" content="공이 다가오면 도망치는 볼링핀을 커브로 낚아채세요! 스트레스 해소 핀 고정 모드 · 핀 머리 사진 커스텀 지원." />
-  <meta property="og:url" content="https://runaway-bowl.vercel.app/" />
+  <meta property="og:title" content="RUNAWAY BOWL — Arcade Bowling Showdown" />
+  <meta property="og:description" content="The pins run away! Curve mid-roll, swap 3 arcade balls anytime, and smash fleeing pins in 2.5D!" />
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="도망가는 볼링핀 | RUNAWAY BOWL" />
-  <meta name="twitter:description" content="도망가는 볼링핀을 커브로 잡는 2.5D 아케이드 볼링 게임!" />
+  <meta name="twitter:title" content="RUNAWAY BOWL — Arcade Bowling Showdown" />
+  <meta name="twitter:description" content="The pins run away! Curve mid-roll, swap 3 arcade balls anytime, and ignite 2x Fever!" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- 상단 스코어보드 헤더 -->
+    <!-- Top Scoreboard Header -->
     <header class="top-bar">
       <div class="brand">
         <span class="brand-badge">🎳 RUNAWAY BOWL</span>
-        <h1>도망가는 볼링핀</h1>
+        <h1 data-i18n="brandTitle">RUNAWAY BOWL</h1>
         <span class="mode-badge" id="modeStatusBadge" hidden></span>
       </div>
 
-      <div class="scoreboard" aria-label="5투구 스코어보드">
+      <div class="scoreboard" aria-label="5-throw scoreboard">
         <div class="throws-track" id="throwsTrack"></div>
         <div class="stat-pill">
-          <span class="stat-label">SCORE</span>
+          <span class="stat-label" data-i18n="scoreLabel">SCORE</span>
           <span class="stat-value" id="scoreValue">0</span>
         </div>
         <div class="stat-pill best">
-          <span class="stat-label">BEST</span>
+          <span class="stat-label" data-i18n="bestLabel">BEST</span>
           <span class="stat-value" id="bestScoreValue">0</span>
         </div>
         <div class="stat-pill accent">
-          <span class="stat-label">RACK</span>
+          <span class="stat-label" data-i18n="rackLabel">RACK</span>
           <span class="stat-value" id="rackValue">1</span>
         </div>
       </div>
 
       <div class="top-actions">
-        <button id="pauseBtn" class="icon-btn" title="일시정지 / 계속하기 (P)" aria-label="일시정지 토글" aria-pressed="false" disabled>⏸</button>
-        <button id="soundBtn" class="icon-btn" title="사운드 켜기/끄기" aria-label="사운드 토글" aria-pressed="true">🔊</button>
-        <button id="restartBtn" class="icon-btn" title="다시 시작 (R)" aria-label="다시 시작">↻</button>
+        <button id="introBtn" class="icon-btn" title="Watch Live Intro Trailer" aria-label="Watch Intro Trailer">🎬</button>
+        <button id="langBtn" class="icon-btn lang-btn" title="Switch Language (EN / 한국어)" aria-label="Switch Language">EN</button>
+        <button id="bgmBtn" class="icon-btn" title="Toggle Arcade Music" aria-label="Toggle Music" aria-pressed="true">🎵</button>
+        <button id="soundBtn" class="icon-btn" title="Toggle Sound Effects" aria-label="Toggle Sound" aria-pressed="true">🔊</button>
+        <button id="pauseBtn" class="icon-btn" title="Pause / Resume (P)" aria-label="Pause Toggle" aria-pressed="false" disabled>⏸</button>
+        <button id="restartBtn" class="icon-btn" title="Restart Run (R)" aria-label="Restart">↻</button>
       </div>
     </header>
 
-    <!-- 메인 플레이 영역 -->
+    <!-- Main Stage -->
     <main class="main-stage">
-      <!-- 캔버스 레인 영역 -->
+      <!-- 2.5D Bowling Lane Canvas -->
       <section class="lane-wrapper">
-        <canvas id="gameCanvas" width="680" height="880" role="img" aria-label="도망가는 볼링핀 2.5D 볼링 레인 게임 화면">
-          도망가는 볼링핀 게임 화면입니다. 방향키나 마우스, 터치로 볼링공을 조준하고 굴려 핀을 쓰러뜨립니다.
+        <canvas id="gameCanvas" width="680" height="880" role="img" aria-label="Runaway Bowl 2.5D arcade bowling lane">
+          Runaway Bowl arcade game screen. Aim and curve your bowling ball to catch fleeing pins.
         </canvas>
 
-        <!-- 실시간 업적 달성 토스트 -->
+        <!-- Live Achievement Toast -->
         <div class="achievement-toast" id="achievementToast" role="status" aria-live="polite" hidden>
           <span class="ach-icon" id="achToastIcon">🏆</span>
           <div class="ach-body">
-            <span class="ach-kicker">업적 달성!</span>
-            <strong id="achToastTitle">커브 마스터</strong>
-            <span class="ach-desc" id="achToastDesc">커브 샷으로 도망 핀 명중!</span>
+            <span class="ach-kicker">ACHIEVEMENT!</span>
+            <strong id="achToastTitle">Curve Master</strong>
+            <span class="ach-desc" id="achToastDesc">Hit a fleeing pin with a curve shot!</span>
           </div>
         </div>
 
-        <!-- 하단 상태 HUD -->
-        <div class="hud-bottom" id="hudBottom">
-          <div class="hud-chip" id="phaseHint" aria-live="polite">마우스·터치 또는 ← → 조준 · 클릭/Space 홀드 후 투구!</div>
+        <!-- On-Canvas Hot-Swap 3-Ball Arsenal Dock (shown during gameplay) -->
+        <div class="ball-dock" id="ballTypeBar" role="group" aria-label="Select Bowling Ball Type" hidden>
+          <button type="button" class="ball-dock-btn active" data-ball-type="curve" aria-pressed="true">
+            <span class="ball-dock-key">1</span>
+            <span class="ball-dock-icon">🌀</span>
+            <span class="ball-dock-text">
+              <strong data-i18n="ballCurve">CURVE</strong>
+              <small data-i18n="ballCurveSub">Sharp Hook</small>
+            </span>
+          </button>
+          <button type="button" class="ball-dock-btn" data-ball-type="titan" aria-pressed="false">
+            <span class="ball-dock-key">2</span>
+            <span class="ball-dock-icon">💥</span>
+            <span class="ball-dock-text">
+              <strong data-i18n="ballTitan">TITAN</strong>
+              <small data-i18n="ballTitanSub">Wide Smash</small>
+            </span>
+          </button>
+          <button type="button" class="ball-dock-btn" data-ball-type="ricochet" aria-pressed="false">
+            <span class="ball-dock-key">3</span>
+            <span class="ball-dock-icon">⚡</span>
+            <span class="ball-dock-text">
+              <strong data-i18n="ballRicochet">RICOCHET</strong>
+              <small data-i18n="ballRicochetSub">Wall Bounce</small>
+            </span>
+          </button>
         </div>
 
-        <!-- 시작 화면 오버레이 (첫 화면에 시작 버튼 즉시 노출 + 1클릭 체험 옵션) -->
-        <div class="overlay active" id="startOverlay">
-          <div class="modal-card start-card">
-            <div class="neon-tag">🎳 5투구 아케이드 볼링 쇼다운</div>
-            <h2>도망가는 볼링핀</h2>
-            <p class="one-line-guide">
-              <strong>조작:</strong> 마우스·터치·←→ 조준/커브, 클릭·Space 홀드 투구 · <strong>목표:</strong> 👑 황금 킹핀 &amp; 🔥 피버(점수 2배)를 노려라!
-            </p>
+        <!-- Bottom Hint HUD (shown during gameplay) -->
+        <div class="hud-bottom" id="hudBottom" hidden>
+          <div class="hud-chip" id="phaseHint" aria-live="polite">Move / ←→ to Aim · Hold Click or Space to Throw · 1-2-3 Swap Ball!</div>
+        </div>
 
-            <button id="startBtn" class="primary-btn hero-start-btn">🎳 바로 게임 시작하기</button>
-            <p class="key-note hero-note">Space / Enter 키로 바로 시작 · 시작 직후 3·2·1 신호 후 투구!</p>
+        <!-- Unobstructed Bottom-Docked Live Intro Cinema Title Overlay -->
+        <div class="overlay title-cinema-overlay active" id="startOverlay">
+          <div class="cinema-dock-card">
+            <div class="cinema-chapters" role="group" aria-label="Intro Trailer Scenes">
+              <button type="button" class="chapter-pill active" data-intro-scene="0">1 · Runaway</button>
+              <button type="button" class="chapter-pill" data-intro-scene="1">2 · Curve</button>
+              <button type="button" class="chapter-pill" data-intro-scene="2">3 · 3-Ball</button>
+              <button type="button" class="chapter-pill" data-intro-scene="3">4 · Fever</button>
+            </div>
 
-            <!-- 속도 & 볼링공 스킨 선택 -->
-            <div class="setup-section">
-              <div class="setup-row">
-                <span class="setup-label">게임 빠르기</span>
-                <div class="segmented-group" role="group" aria-label="게임 빠르기 선택">
-                  <button type="button" class="seg-btn" data-speed="slow" aria-pressed="false">🐢 느리게</button>
-                  <button type="button" class="seg-btn active" data-speed="normal" aria-pressed="true">🎳 보통</button>
-                  <button type="button" class="seg-btn" data-speed="fast" aria-pressed="false">⚡ 빠르게</button>
-                </div>
-              </div>
+            <div class="cinema-cta-row">
+              <button id="startBtn" class="primary-btn cinema-play-btn" data-i18n="playSolo">🎳 PLAY NOW</button>
+              <button id="customizeToggleBtn" class="secondary-btn cinema-opt-btn" type="button">⚙</button>
+            </div>
+            <p class="key-note cinema-note" data-i18n="heroNote">Press Space / Enter to Play · Click chapters to preview features</p>
 
-              <div class="setup-row">
-                <span class="setup-label">볼링공 스타일</span>
-                <div class="skin-group" role="group" aria-label="볼링공 무늬와 색 선택">
-                  <button type="button" class="skin-btn active" data-skin="neonBlue" aria-pressed="true" title="네온 블루">
-                    <span class="skin-dot" style="background:#38e8ff"></span>블루
-                  </button>
-                  <button type="button" class="skin-btn" data-skin="fireCoral" aria-pressed="false" title="파이어 코랄">
-                    <span class="skin-dot" style="background:#ff5678"></span>코랄
-                  </button>
-                  <button type="button" class="skin-btn" data-skin="goldenStar" aria-pressed="false" title="골든 스타">
-                    <span class="skin-dot" style="background:#ffd23f"></span>골드
-                  </button>
-                  <button type="button" class="skin-btn" data-skin="galaxyLime" aria-pressed="false" title="사이버 민트">
-                    <span class="skin-dot" style="background:#66f598"></span>민트
-                  </button>
-                </div>
-              </div>
-
-              <!-- 스트레스 해소 (핀 고정) 토글 -->
-              <label class="toggle-row">
-                <div class="toggle-text">
-                  <strong>🧘 스트레스 해소 모드 (볼링핀 안 움직임)</strong>
-                  <span>핀이 도망치지 않고 서 있어 시원하게 날릴 수 있어요</span>
-                </div>
-                <input type="checkbox" class="toggle-input" data-stress-toggle />
-                <span class="toggle-switch" aria-hidden="true"></span>
-              </label>
-
-              <!-- 볼링핀 머리 사람 사진 + 1클릭 표정 프리셋 -->
-              <div class="face-custom-box">
-                <div class="face-custom-row">
-                  <div class="face-preview-wrap">
-                    <img class="face-preview-img" data-face-preview alt="적용된 핀 얼굴 미리보기" />
-                    <span class="face-placeholder">😊</span>
+            <!-- Expandable Customize Drawer inside bottom dock -->
+            <div class="cinema-customize-panel" id="customizePanel" hidden>
+              <div class="setup-section">
+                <div class="setup-row">
+                  <span class="setup-label" data-i18n="speedLabel">Game Pace</span>
+                  <div class="segmented-group" role="group" aria-label="Game Pace">
+                    <button type="button" class="seg-btn" data-speed="slow" aria-pressed="false" data-i18n="speedSlow">🐢 Chill</button>
+                    <button type="button" class="seg-btn active" data-speed="normal" aria-pressed="true" data-i18n="speedNormal">🎳 Normal</button>
+                    <button type="button" class="seg-btn" data-speed="fast" aria-pressed="false" data-i18n="speedFast">⚡ Turbo</button>
                   </div>
-                  <div class="face-custom-info">
-                    <strong>📷 핀 머리 사진 · 1클릭 표정 교체</strong>
-                    <span class="face-status" data-face-status>기본 캐릭터 얼굴</span>
-                    <div class="face-actions">
-                      <label class="mini-btn accent-btn">
-                        내 사진
-                        <input type="file" accept="image/*" hidden data-face-upload />
-                      </label>
-                      <select class="mini-select" data-face-target aria-label="사진 적용 핀 범위">
-                        <option value="all">전체 핀</option>
-                        <option value="heavy">묵직한 핀만</option>
-                      </select>
-                      <button type="button" class="mini-btn" data-face-reset>복원</button>
+                </div>
+
+                <div class="setup-row">
+                  <span class="setup-label" data-i18n="skinLabel">Ball Skin</span>
+                  <div class="skin-group" role="group" aria-label="Ball Skin">
+                    <button type="button" class="skin-btn active" data-skin="neonBlue" aria-pressed="true">
+                      <span class="skin-dot" style="background:#38e8ff"></span><span data-i18n="skinBlue">Blue</span>
+                    </button>
+                    <button type="button" class="skin-btn" data-skin="fireCoral" aria-pressed="false">
+                      <span class="skin-dot" style="background:#ff5678"></span><span data-i18n="skinCoral">Coral</span>
+                    </button>
+                    <button type="button" class="skin-btn" data-skin="goldenStar" aria-pressed="false">
+                      <span class="skin-dot" style="background:#ffd23f"></span><span data-i18n="skinGold">Gold</span>
+                    </button>
+                    <button type="button" class="skin-btn" data-skin="galaxyLime" aria-pressed="false">
+                      <span class="skin-dot" style="background:#66f598"></span><span data-i18n="skinMint">Mint</span>
+                    </button>
+                  </div>
+                </div>
+
+                <label class="toggle-row">
+                  <div class="toggle-text">
+                    <strong data-i18n="stressTitle">🧘 Stress-Free Mode (Pins Stay Still)</strong>
+                    <span data-i18n="stressDesc">Pins stand frozen so you can smash strikes effortlessly</span>
+                  </div>
+                  <input type="checkbox" class="toggle-input" data-stress-toggle />
+                  <span class="toggle-switch" aria-hidden="true"></span>
+                </label>
+
+                <div class="face-custom-box">
+                  <div class="face-custom-row">
+                    <div class="face-preview-wrap">
+                      <img class="face-preview-img" data-face-preview alt="Custom pin face preview" />
+                      <span class="face-placeholder">😊</span>
+                    </div>
+                    <div class="face-custom-info">
+                      <strong data-i18n="faceTitle">📷 Custom Pin Face &amp; 1-Click Presets</strong>
+                      <span class="face-status" data-face-status>Default Pin Faces</span>
+                      <div class="face-actions">
+                        <label class="mini-btn accent-btn">
+                          <span data-i18n="faceUpload">Photo</span>
+                          <input type="file" accept="image/*" hidden data-face-upload />
+                        </label>
+                        <select class="mini-select" data-face-target aria-label="Pin face target">
+                          <option value="all" data-i18n="faceTargetAll">All Pins</option>
+                          <option value="heavy" data-i18n="faceTargetHeavy">Heavy Only</option>
+                        </select>
+                        <button type="button" class="mini-btn" data-face-reset data-i18n="faceReset">Reset</button>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div class="preset-chips" role="group" aria-label="1클릭 핀 얼굴 프리셋">
-                  <button type="button" class="preset-chip active" data-face-preset="default">🎳 기본</button>
-                  <button type="button" class="preset-chip" data-face-preset="boss">💼 부장</button>
-                  <button type="button" class="preset-chip" data-face-preset="imp">😈 악동</button>
-                  <button type="button" class="preset-chip" data-face-preset="alien">👽 외계인</button>
-                  <button type="button" class="preset-chip" data-face-preset="robot">🤖 로봇</button>
+                  <div class="preset-chips" role="group" aria-label="1-click pin face presets">
+                    <button type="button" class="preset-chip active" data-face-preset="default" data-i18n="presetDefault">🎳 Default</button>
+                    <button type="button" class="preset-chip" data-face-preset="boss" data-i18n="presetBoss">💼 Boss</button>
+                    <button type="button" class="preset-chip" data-face-preset="imp" data-i18n="presetImp">😈 Imp</button>
+                    <button type="button" class="preset-chip" data-face-preset="alien" data-i18n="presetAlien">👽 Alien</button>
+                    <button type="button" class="preset-chip" data-face-preset="robot" data-i18n="presetRobot">🤖 Bot</button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- 일시정지 오버레이 -->
+        <!-- Pause Overlay -->
         <div class="overlay" id="pauseOverlay">
           <div class="modal-card pause-card">
-            <div class="neon-tag">PAUSED</div>
-            <h2>잠시 쉬어가는 중</h2>
-            <p class="subtitle">언제든 이어서 남은 투구를 진행할 수 있어요.</p>
+            <div class="neon-tag" data-i18n="pauseTag">PAUSED</div>
+            <h2 data-i18n="pauseTitle">Taking a Breather</h2>
+            <p class="subtitle" data-i18n="pauseSub">Jump right back in whenever you're ready.</p>
             <div class="modal-btn-stack">
-              <button id="resumeBtn" class="primary-btn">▶ 이어서 하기 (P)</button>
-              <button id="pauseRestartBtn" class="secondary-btn">↻ 처음부터 다시 시작 (R)</button>
-              <button id="pauseMenuBtn" class="secondary-btn">⚙ 시작 화면 · 옵션 변경</button>
+              <button id="resumeBtn" class="primary-btn" data-i18n="resumeBtn">▶ Resume (P)</button>
+              <button id="pauseRestartBtn" class="secondary-btn" data-i18n="pauseRestartBtn">↻ Restart Run (R)</button>
+              <button id="pauseMenuBtn" class="secondary-btn" data-i18n="pauseMenuBtn">🎬 Live Intro / Options</button>
             </div>
           </div>
         </div>
 
-        <!-- 게임 종료 결과 오버레이 -->
+        <!-- Game Over Result Overlay -->
         <div class="overlay" id="resultOverlay">
           <div class="modal-card result-card">
             <div class="rank-badge" id="resultRank">S</div>
-            <div class="new-best-pill" id="resultNewBest" hidden>🏆 NEW BEST RECORD!</div>
-            <h2 id="resultTitle">전설의 핀 사냥꾼!</h2>
-            <p class="subtitle" id="resultComment">도망쳐도 소용없다는 걸 완벽히 증명했습니다.</p>
+            <div class="new-best-pill" id="resultNewBest" hidden data-i18n="newBestPill">🏆 NEW BEST RECORD!</div>
+            <h2 id="resultTitle">LEGENDARY PIN HUNTER!</h2>
+            <p class="subtitle" id="resultComment">No pin can outrun your curve!</p>
 
             <div class="result-throws-row" id="resultThrowsRow"></div>
             <div class="result-ach-row" id="resultAchRow" hidden></div>
 
             <div class="result-grid">
               <div class="result-item">
-                <span>최종 점수</span>
+                <span data-i18n="finalScore">Final Score</span>
                 <strong id="finalScore">0</strong>
               </div>
               <div class="result-item">
-                <span>최고 기록</span>
+                <span data-i18n="finalBest">Best Score</span>
                 <strong id="finalBest">0</strong>
               </div>
               <div class="result-item">
-                <span>쓰러뜨린 핀</span>
-                <strong id="finalPins">0개</strong>
+                <span data-i18n="finalPins">Pins Knocked</span>
+                <strong id="finalPins">0</strong>
               </div>
               <div class="result-item">
-                <span>스트라이크 / 올클리어</span>
+                <span data-i18n="finalClears">Strikes / Clears</span>
                 <strong id="finalClears">0 / 0</strong>
               </div>
               <div class="result-item">
-                <span>최고 연쇄 콤보</span>
-                <strong id="finalMaxCombo">0연쇄</strong>
+                <span data-i18n="finalCombo">Max Chain</span>
+                <strong id="finalMaxCombo">0x</strong>
               </div>
               <div class="result-item">
-                <span>아슬아슬 보너스</span>
-                <strong id="finalNearMiss">0회</strong>
+                <span data-i18n="finalNearMiss">Near Misses</span>
+                <strong id="finalNearMiss">0</strong>
               </div>
             </div>
 
             <div class="result-actions">
-              <button id="playAgainBtn" class="primary-btn">↻ 다시 도전하기 (R)</button>
-              <button id="shareCardBtn" class="share-btn">📸 결과 카드 이미지 저장 / 공유</button>
-              <button id="resultMenuBtn" class="secondary-btn">⚙ 옵션 · 공 · 사진 바꾸기</button>
+              <button id="playAgainBtn" class="primary-btn" data-i18n="playAgainBtn">↻ Play Again (R)</button>
+              <button id="shareCardBtn" class="share-btn" data-i18n="shareCardBtn">📸 Save / Share Score Card</button>
+              <button id="resultMenuBtn" class="secondary-btn" data-i18n="resultMenuBtn">🎬 Live Intro / Customize</button>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 우측 정보 사이드바 -->
+      <!-- Compact Tabbed Right Panel (Zero Scroll on itch.io!) -->
       <aside class="side-panel">
-        <!-- 중계 멘트 박스 -->
+        <!-- Live Announcer Box -->
         <div class="panel-card commentary-card">
           <div class="card-header">
-            <span>🎙️ 볼링장 중계</span>
+            <span data-i18n="liveCommentary">🎙️ Live Announcer</span>
             <span class="live-dot">LIVE</span>
           </div>
-          <p id="commentaryText" aria-live="polite">핀들이 레인 끝에서 잔뜩 긴장한 채 공을 노려보고 있습니다!</p>
+          <p id="commentaryText" aria-live="polite">Watch the live in-game trailer — then jump in and catch the fleeing pins!</p>
         </div>
 
-        <!-- 스트레스 해소 & 핀 사진 퀵 설정 -->
-        <div class="panel-card quick-opt-card">
-          <div class="card-header">
-            <span>🛠️ 스트레스 해소 &amp; 얼굴 커스텀</span>
+        <!-- Clean Sidebar Tab Strip -->
+        <div class="side-tabs" role="tablist">
+          <button type="button" class="side-tab active" data-side-tab="pins" role="tab" aria-selected="true" data-i18n="tabPins">🎭 Pins</button>
+          <button type="button" class="side-tab" data-side-tab="style" role="tab" aria-selected="false" data-i18n="tabStyle">🎨 Style</button>
+          <button type="button" class="side-tab" data-side-tab="top5" role="tab" aria-selected="false" data-i18n="tabTop5">🏆 Top 5</button>
+        </div>
+
+        <!-- Tab 1: Pin Roster & Controls -->
+        <div class="side-tab-pane active" data-tab-pane="pins">
+          <div class="panel-card guide-card">
+            <div class="card-header">
+              <span data-i18n="pinGuideTitle">🎭 Runaway Pin Roster</span>
+              <span class="pin-counter" id="remainingPinsText">10 / 10 Pins</span>
+            </div>
+            <ul class="pin-list">
+              <li class="pin-item" data-type="sprinter">
+                <span class="pin-swatch swatch-sprinter">💨</span>
+                <div class="pin-info">
+                  <div class="pin-name-row">
+                    <strong data-pin-name="sprinter">Mini Sprinter</strong>
+                    <span class="pin-tag tag-green" data-pin-tag="sprinter">Tiny &amp; Fast +80</span>
+                  </div>
+                  <p data-pin-desc="sprinter">Darts sideways fast after a brief arrow warning. Counter-curve or drop Titan Ball!</p>
+                </div>
+              </li>
+              <li class="pin-item" data-type="heavy">
+                <span class="pin-swatch swatch-heavy">🛡️</span>
+                <div class="pin-info">
+                  <div class="pin-name-row">
+                    <strong data-pin-name="heavy">Heavy Tank</strong>
+                    <span class="pin-tag tag-red" data-pin-tag="heavy">Big &amp; Slow +60</span>
+                  </div>
+                  <p data-pin-desc="heavy">Shrugs off weak hits, but smash it hard (or use Titan) to turn it into a wrecking ball!</p>
+                </div>
+              </li>
+              <li class="pin-item" data-type="coward">
+                <span class="pin-swatch swatch-coward">⚡</span>
+                <div class="pin-info">
+                  <div class="pin-name-row">
+                    <strong data-pin-name="coward">Coward Pin</strong>
+                    <span class="pin-tag tag-yellow" data-pin-tag="coward">Side Jumper</span>
+                  </div>
+                  <p data-pin-desc="coward">Leaps sideways as the ball closes in. Fake-aim, then hook into its landing spot!</p>
+                </div>
+              </li>
+              <li class="pin-item" data-type="cluster">
+                <span class="pin-swatch swatch-cluster">💠</span>
+                <div class="pin-info">
+                  <div class="pin-name-row">
+                    <strong data-pin-name="cluster">Cluster Pin</strong>
+                    <span class="pin-tag tag-blue" data-pin-tag="cluster">Scatter Squad</span>
+                  </div>
+                  <p data-pin-desc="cluster">Huddles together then scatters late! Hit fast or sweep wide with Titan Ball!</p>
+                </div>
+              </li>
+              <li class="pin-item" data-type="normal">
+                <span class="pin-swatch swatch-normal">🎳</span>
+                <div class="pin-info">
+                  <div class="pin-name-row">
+                    <strong data-pin-name="normal">Classic Pin</strong>
+                    <span class="pin-tag tag-white" data-pin-tag="normal">Panicked Dodger</span>
+                  </div>
+                  <p data-pin-desc="normal">Trembles and sidesteps late. Prime starter for domino chain combos!</p>
+                </div>
+              </li>
+            </ul>
           </div>
-          <label class="toggle-row compact">
-            <div class="toggle-text">
-              <strong>🧘 핀 안 움직이기 (고정)</strong>
-              <span>스트레스 해소용 모드</span>
+
+          <div class="panel-card controls-card">
+            <div class="card-header">
+              <span data-i18n="controlsTitle">🎮 Controls</span>
             </div>
-            <input type="checkbox" class="toggle-input" data-stress-toggle />
-            <span class="toggle-switch" aria-hidden="true"></span>
-          </label>
-          <div class="face-custom-row compact">
-            <div class="face-preview-wrap small">
-              <img class="face-preview-img" data-face-preview alt="적용된 핀 얼굴 미리보기" />
-              <span class="face-placeholder">😊</span>
-            </div>
-            <div class="face-custom-info">
-              <span class="face-status" data-face-status>기본 캐릭터 얼굴</span>
-              <div class="face-actions">
-                <label class="mini-btn accent-btn">
-                  📷 사진
-                  <input type="file" accept="image/*" hidden data-face-upload />
-                </label>
-                <select class="mini-select" data-face-target aria-label="사진 적용 핀 범위">
-                  <option value="all">전체 핀</option>
-                  <option value="heavy">묵직한 핀만</option>
-                </select>
-                <button type="button" class="mini-btn" data-face-reset>복원</button>
+            <div class="control-rows">
+              <div class="control-row">
+                <span class="kbd-group"><kbd>←</kbd><kbd>→</kbd> / Mouse·Touch</span>
+                <span data-i18n="ctrlAim">Aim Left / Right</span>
+              </div>
+              <div class="control-row">
+                <span class="kbd-group"><kbd>Space</kbd> / Hold</span>
+                <span data-i18n="ctrlCharge">Hold to Charge &amp; Throw</span>
+              </div>
+              <div class="control-row highlight-row">
+                <span class="kbd-group"><kbd>←</kbd><kbd>→</kbd> / Drag</span>
+                <strong data-i18n="ctrlCurve">Curve Ball Mid-Roll!</strong>
+              </div>
+              <div class="control-row highlight-row">
+                <span class="kbd-group"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span>
+                <strong data-i18n="ctrlBall">Swap Ball (Anytime!)</strong>
+              </div>
+              <div class="control-row">
+                <span class="kbd-group"><kbd>P</kbd> / <kbd>R</kbd></span>
+                <span data-i18n="ctrlPause">Pause / Quick Restart</span>
               </div>
             </div>
-          </div>
-          <div class="preset-chips compact" role="group" aria-label="1클릭 핀 얼굴 프리셋">
-            <button type="button" class="preset-chip active" data-face-preset="default">🎳 기본</button>
-            <button type="button" class="preset-chip" data-face-preset="boss">💼 부장</button>
-            <button type="button" class="preset-chip" data-face-preset="imp">😈 악동</button>
-            <button type="button" class="preset-chip" data-face-preset="alien">👽 외계인</button>
-            <button type="button" class="preset-chip" data-face-preset="robot">🤖 로봇</button>
           </div>
         </div>
 
-        <!-- 명예의 전당 TOP 5 -->
-        <div class="panel-card hall-card">
-          <div class="card-header">
-            <span>🏆 내 명예의 전당 TOP 5</span>
+        <!-- Tab 2: Quick Customize (Stress-Free + Face Upload + Skins) -->
+        <div class="side-tab-pane" data-tab-pane="style">
+          <div class="panel-card quick-opt-card">
+            <div class="card-header">
+              <span data-i18n="faceTitle">📷 Custom Pin Face &amp; Mode</span>
+            </div>
+            <label class="toggle-row compact">
+              <div class="toggle-text">
+                <strong data-i18n="stressCompactTitle">🧘 Freeze Pins (Easy)</strong>
+                <span data-i18n="stressCompactDesc">Stress-relief mode</span>
+              </div>
+              <input type="checkbox" class="toggle-input" data-stress-toggle />
+              <span class="toggle-switch" aria-hidden="true"></span>
+            </label>
+            <div class="face-custom-row compact">
+              <div class="face-preview-wrap small">
+                <img class="face-preview-img" data-face-preview alt="Custom pin face preview" />
+                <span class="face-placeholder">😊</span>
+              </div>
+              <div class="face-custom-info">
+                <span class="face-status" data-face-status>Default Pin Faces</span>
+                <div class="face-actions">
+                  <label class="mini-btn accent-btn">
+                    <span data-i18n="faceUpload">Photo</span>
+                    <input type="file" accept="image/*" hidden data-face-upload />
+                  </label>
+                  <select class="mini-select" data-face-target aria-label="Pin face target">
+                    <option value="all" data-i18n="faceTargetAll">All Pins</option>
+                    <option value="heavy" data-i18n="faceTargetHeavy">Heavy Only</option>
+                  </select>
+                  <button type="button" class="mini-btn" data-face-reset data-i18n="faceReset">Reset</button>
+                </div>
+              </div>
+            </div>
+            <div class="preset-chips compact" role="group" aria-label="1-click pin face presets">
+              <button type="button" class="preset-chip active" data-face-preset="default" data-i18n="presetDefault">🎳 Default</button>
+              <button type="button" class="preset-chip" data-face-preset="boss" data-i18n="presetBoss">💼 Boss</button>
+              <button type="button" class="preset-chip" data-face-preset="imp" data-i18n="presetImp">😈 Imp</button>
+              <button type="button" class="preset-chip" data-face-preset="alien" data-i18n="presetAlien">👽 Alien</button>
+              <button type="button" class="preset-chip" data-face-preset="robot" data-i18n="presetRobot">🤖 Bot</button>
+            </div>
+            <div class="setup-row" style="margin-top:8px;">
+              <span class="setup-label" data-i18n="skinLabel">Ball Skin</span>
+              <div class="skin-group" role="group" aria-label="Ball Skin">
+                <button type="button" class="skin-btn active" data-skin="neonBlue" aria-pressed="true">
+                  <span class="skin-dot" style="background:#38e8ff"></span><span data-i18n="skinBlue">Blue</span>
+                </button>
+                <button type="button" class="skin-btn" data-skin="fireCoral" aria-pressed="false">
+                  <span class="skin-dot" style="background:#ff5678"></span><span data-i18n="skinCoral">Coral</span>
+                </button>
+                <button type="button" class="skin-btn" data-skin="goldenStar" aria-pressed="false">
+                  <span class="skin-dot" style="background:#ffd23f"></span><span data-i18n="skinGold">Gold</span>
+                </button>
+                <button type="button" class="skin-btn" data-skin="galaxyLime" aria-pressed="false">
+                  <span class="skin-dot" style="background:#66f598"></span><span data-i18n="skinMint">Mint</span>
+                </button>
+              </div>
+            </div>
           </div>
-          <ol class="hall-list" id="hallOfFameList">
-            <li class="hall-empty">아직 기록이 없어요. 첫 점수에 도전해 보세요!</li>
-          </ol>
         </div>
 
-        <!-- 핀 도감 (크고 느린 핀 + 작고 빠른 핀 포함 5종) -->
-        <div class="panel-card guide-card">
-          <div class="card-header">
-            <span>🎭 핀 개성 도감</span>
-            <span class="pin-counter" id="remainingPinsText">남은 핀 10 / 10</span>
-          </div>
-          <ul class="pin-list">
-            <li class="pin-item" data-type="sprinter">
-              <span class="pin-swatch swatch-sprinter">💨</span>
-              <div class="pin-info">
-                <div class="pin-name-row">
-                  <strong>잽싼 미니핀</strong>
-                  <span class="pin-tag tag-green">작고 빠름 +80</span>
-                </div>
-                <p>몸집이 작고 재빠르게 옆으로 돌진! 화살표 예고 직후 반대 커브로 잡으세요.</p>
-              </div>
-            </li>
-            <li class="pin-item" data-type="heavy">
-              <span class="pin-swatch swatch-heavy">🛡️</span>
-              <div class="pin-info">
-                <div class="pin-name-row">
-                  <strong>묵직한 핀</strong>
-                  <span class="pin-tag tag-red">크고 느림 +60</span>
-                </div>
-                <p>느릿느릿 뒷걸음질! 무겁지만 정면 강타하면 거대한 당구공처럼 휩씁니다.</p>
-              </div>
-            </li>
-            <li class="pin-item" data-type="coward">
-              <span class="pin-swatch swatch-coward">⚡</span>
-              <div class="pin-info">
-                <div class="pin-name-row">
-                  <strong>겁쟁이 핀</strong>
-                  <span class="pin-tag tag-yellow">노란 머리띠</span>
-                </div>
-                <p>공이 다가오면 옆으로 확 점프! 페이크 조준 후 반대쪽으로 커브하세요.</p>
-              </div>
-            </li>
-            <li class="pin-item" data-type="cluster">
-              <span class="pin-swatch swatch-cluster">💠</span>
-              <div class="pin-info">
-                <div class="pin-name-row">
-                  <strong>뭉치기 핀</strong>
-                  <span class="pin-tag tag-blue">파란 밴드</span>
-                </div>
-                <p>서로 뭉쳐 다니다 막판에 사방으로 산개! 흩어지기 전에 강속구로 타격!</p>
-              </div>
-            </li>
-            <li class="pin-item" data-type="normal">
-              <span class="pin-swatch swatch-normal">🎳</span>
-              <div class="pin-info">
-                <div class="pin-name-row">
-                  <strong>일반 핀</strong>
-                  <span class="pin-tag tag-white">클래식 줄무늬</span>
-                </div>
-                <p>겁먹고 떨다가 뒤늦게 허둥지둥 회피. 연쇄 충돌의 좋은 시작점!</p>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <!-- 조작법 카드 -->
-        <div class="panel-card controls-card">
-          <div class="card-header">
-            <span>🎮 조작법 &amp; 팁</span>
-          </div>
-          <div class="control-rows">
-            <div class="control-row">
-              <span class="kbd-group"><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> / 마우스·터치</span>
-              <span>위치 조준</span>
+        <!-- Tab 3: Hall of Fame TOP 5 -->
+        <div class="side-tab-pane" data-tab-pane="top5">
+          <div class="panel-card hall-card">
+            <div class="card-header">
+              <span data-i18n="hallTitle">🏆 Personal Hall of Fame</span>
             </div>
-            <div class="control-row">
-              <span class="kbd-group"><kbd>Space</kbd> / 클릭·터치 홀드</span>
-              <span>파워 충전 &amp; 투구</span>
-            </div>
-            <div class="control-row highlight-row">
-              <span class="kbd-group"><kbd>←</kbd><kbd>→</kbd> / 마우스·터치 드래그</span>
-              <span><strong>굴러가는 중 커브!</strong></span>
-            </div>
-            <div class="control-row">
-              <span class="kbd-group"><kbd>P</kbd> / <kbd>R</kbd></span>
-              <span>일시정지 / 빠른 재시작</span>
-            </div>
-            <div class="control-row">
-              <span class="kbd-group">🛡️ 레인 가드 아이템</span>
-              <span>도랑 빠짐 1회 방어!</span>
-            </div>
+            <ol class="hall-list" id="hallOfFameList">
+              <li class="hall-empty">No runs yet — roll your first high score!</li>
+            </ol>
           </div>
         </div>
       </aside>
     </main>
   </div>
 
+  <script src="src/i18n.js"></script>
   <script src="src/config.js"></script>
   <script src="src/storage.js"></script>
   <script src="src/rules.js"></script>
@@ -382,6 +446,7 @@
   <script src="src/voices.js"></script>
   <script src="src/facePresets.js"></script>
   <script src="src/shareCard.js"></script>
+  <script src="src/intro.js"></script>
   <script src="src/renderer.js"></script>
   <script src="src/input.js"></script>
   <script src="src/main.js"></script>
