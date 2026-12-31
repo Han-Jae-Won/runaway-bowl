@@ -1855,3 +1855,33 @@ kbd {
 .hud-bottom[hidden] {
   display: none;
 }
+
+/* Touch: bigger targets, and result buttons that stay in view on short screens */
+@media (max-width: 960px) and (pointer: coarse) {
+  .ball-dock-btn {
+    min-height: 40px;
+  }
+  #restartBtn {
+    margin-left: 8px;
+  }
+}
+
+@media (max-height: 640px) {
+  .result-actions {
+    position: sticky;
+    bottom: -15px;
+    padding: 8px 0 15px;
+    background: #171c34;
+  }
+}
+
+@media (max-height: 480px) {
+  .result-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .result-actions button {
+    padding: 10px 6px;
+    font-size: 13px;
+  }
+}
