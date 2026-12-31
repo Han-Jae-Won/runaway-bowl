@@ -271,6 +271,7 @@
     if (state.ballType === ballTypeId && state.ball && state.ball.ballType === ballTypeId) return;
 
     state.ballType = ballTypeId;
+    saved.ballType = ballTypeId; // keep the last pick on restart
     Storage.saveBallType(ballTypeId);
     const bt = Rules.getBallType(ballTypeId);
 
